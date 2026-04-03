@@ -1,0 +1,406 @@
+---
+title: "Modular Arithmetic"
+description: "Algorithms for modular inverses, congruence equations, Chinese Remainder Theorem, Garner's algorithm, factorial mod p, discrete logarithm, primitive roots, discrete roots, and Montgomery multiplication."
+keywords: ["modular inverse", "linear congruence", "chinese remainder theorem", "garner", "factorial mod p", "discrete log", "baby step giant step", "primitive root", "discrete root", "montgomery multiplication", "competitive programming"]
+---
+
+Modular arithmetic is central to competitive programming number theory. This page covers the key algorithms for working efficiently with numbers modulo a prime or composite modulus.
+
+<AccordionGroup>
+
+<Accordion title="Modular Inverse">
+
+The modular multiplicative inverse of $a$ modulo $m$ is an integer $x$ such that $a \cdot x \equiv 1 \pmod m$. It exists if and only if $\gcd(a, m) = 1$.
+
+**Time complexity:** $O(\log m)$ via extended GCD or binary exponentiation; $O(m)$ to precompute for all values $[1, m-1]$.
+
+**Key insight:** Two methods exist. First: solve $a \cdot x + m \cdot y = 1$ using the extended Euclidean algorithm — $x$ is the inverse. Second: use Fermat's little theorem when $m$ is prime: $a^{-1} \equiv a^{m-2} \pmod m$, computable via binary exponentiation.
+
+**Typical applications:** dividing in modular arithmetic, computing binomial coefficients mod $p$, modular fractions throughout number theory algorithms.
+
+```cpp
+// Via extended Euclidean algorithm
+int x, y;
+int g = extended_euclidean(a, m, x, y);
+if (g != 1) {
+    // No inverse exists
+} else {
+    x = (x % m + m) % m; // normalize to [0, m)
+}
+
+// Via Fermat's little theorem (m must be prime)
+// a^{-1} = a^{m-2} mod m
+long long mod_inv = binpow(a, m - 2, m);
+
+// Recursive formula for prime m — O(log m / log log m) in practice
+int inv(int a) {
+  return a <= 1 ? a : m - (long long)(m/a) * inv(m % a) % m;
+}
+
+// Precompute inverses for [1, m-1] in O(m) — prime m only
+inv[1] = 1;
+for (int a = 2; a < m; ++a)
+    inv[a] = m - (long long)(m/a) * inv[m%a] % m;
+```
+
+```cpp expandable
+// Inverses for an entire array in O(n + log m) — avoids n separate computations
+std::vector<int> invs(const std::vector<int> &a, int m) {
+    int n = a.size();
+    if (n == 0) return {};
+    std::vector<int> b(n);
+    int v = 1;
+    for (int i = 0; i != n; ++i) {
+        b[i] = v;
+        v = static_cast<long long>(v) * a[i] % m;
+    }
+    int x, y;
+    extended_euclidean(v, m, x, y);
+    x = (x % m + m) % m;
+    for (int i = n - 1; i >= 0; --i) {
+        b[i] = static_cast<long long>(x) * b[i] % m;
+        x = static_cast<long long>(x) * a[i] % m;
+    }
+    return b;
+}
+```
+
+</Accordion>
+
+<Accordion title="Linear Congruence Equations">
+
+A linear congruence equation has the form $a \cdot x \equiv b \pmod n$. It has exactly $g = \gcd(a, n)$ solutions modulo $n$ if $g \mid b$, and no solutions otherwise.
+
+**Time complexity:** $O(\log \min(a, n))$
+
+**Key insight:** Reduce to a linear Diophantine equation $ax + nk = b$. When $\gcd(a, n) = 1$, there is a unique solution $x \equiv b \cdot a^{-1} \pmod n$. When $g = \gcd(a, n) > 1$, divide through by $g$ to get a reduced equation with coprime coefficients, yielding one solution; all $g$ solutions are spaced $n/g$ apart.
+
+**Typical applications:** solving scheduling constraints, modular equations arising in CRT, inverse problems.
+
+```
+// When gcd(a, n) = 1:
+//   x ≡ b * a^{-1} (mod n)
+//
+// When g = gcd(a, n) > 1 and g | b:
+//   Divide: (a/g)*x ≡ (b/g) (mod n/g)
+//   Unique solution x' mod (n/g)
+//   All g solutions: x_i = x' + i*(n/g), for i = 0..g-1
+```
+
+The implementation follows directly from the extended Euclidean algorithm applied to the Diophantine form $ax + nk = b$. See the [Linear Diophantine Equations](/algebra/fundamentals) section for the full solver.
+
+</Accordion>
+
+<Accordion title="Chinese Remainder Theorem">
+
+Given a system of congruences $a \equiv a_i \pmod{m_i}$ with pairwise coprime moduli $m_i$, the CRT guarantees a unique solution modulo $M = \prod m_i$. The solution is constructed directly via modular inverses.
+
+**Time complexity:** $O(k \log M)$ for $k$ congruences
+
+**Key insight:** Let $M_i = M / m_i$ and $N_i = M_i^{-1} \bmod m_i$. Then $a = \sum_{i=1}^k a_i M_i N_i \pmod M$ satisfies all congruences simultaneously, since $M_j \equiv 0 \pmod{m_i}$ for $i \ne j$.
+
+**Typical applications:** restoring a number from its remainders, splitting large modular computations across several smaller primes, problems with multiple periodicity constraints.
+
+```cpp
+struct Congruence {
+    long long a, m;
+};
+
+long long chinese_remainder_theorem(vector<Congruence> const& congruences) {
+    long long M = 1;
+    for (auto const& congruence : congruences) {
+        M *= congruence.m;
+    }
+
+    long long solution = 0;
+    for (auto const& congruence : congruences) {
+        long long a_i = congruence.a;
+        long long M_i = M / congruence.m;
+        long long N_i = mod_inv(M_i, congruence.m);
+        solution = (solution + a_i * M_i % M * N_i) % M;
+    }
+    return solution;
+}
+```
+
+<Note>
+For non-coprime moduli, decompose each modulus into prime powers and resolve conflicts. If the same prime appears in two moduli with contradictory residues, there is no solution.
+</Note>
+
+</Accordion>
+
+<Accordion title="Garner's Algorithm">
+
+Garner's algorithm converts the residue representation $(a_1, \ldots, a_k)$ of a number into a mixed-radix representation $a = x_1 + x_2 p_1 + x_3 p_1 p_2 + \cdots$. This avoids big-number arithmetic during intermediate steps — the digits $x_i$ are computed using only small integer arithmetic.
+
+**Time complexity:** $O(k^2)$ for $k$ moduli
+
+**Key insight:** Substituting the mixed-radix form into each congruence yields a triangular system: $x_i \equiv (a_i - x_1 - x_2 p_1 - \cdots) \cdot (p_1 \cdots p_{i-1})^{-1} \pmod{p_i}$. Each $x_i$ can be computed using precomputed modular inverses $r_{ij} = p_i^{-1} \bmod p_j$.
+
+**Typical applications:** representing very large integers (up to $10^{900}$) using a vector of small primes, doing arithmetic on big numbers modulo multiple primes simultaneously, recovering a large number from its residues.
+
+```cpp
+// r[j][i] = p[j]^{-1} mod p[i], precomputed
+// a[i] = the residue of the number mod p[i]
+// After running: a = x[0] + x[1]*p[0] + x[2]*p[0]*p[1] + ...
+
+for (int i = 0; i < k; ++i) {
+    x[i] = a[i];
+    for (int j = 0; j < i; ++j) {
+        x[i] = r[j][i] * (x[i] - x[j]);
+
+        x[i] = x[i] % p[i];
+        if (x[i] < 0)
+            x[i] += p[i];
+    }
+}
+```
+
+</Accordion>
+
+<Accordion title="Factorial mod p">
+
+Computing $n! \bmod p$ for large $n$ is trivial only when $p \nmid n!$. When $p$ divides $n!$, the useful quantity is the "modified factorial" $n!_{\%p}$: the product of all integers $1 \ldots n$ with all factors of $p$ removed, taken mod $p$.
+
+**Time complexity:** $O(p \log_p n)$; $O(\log_p n)$ with precomputed factorials
+
+**Key insight:** The numbers $1 \ldots n$ naturally split into blocks of length $p$. Each full block contributes $(p-1)! \equiv -1 \pmod p$ by Wilson's theorem. The remaining tail and the "extracted" multiples of $p$ yield a recursive subproblem $\lfloor n/p \rfloor!_{\%p}$, giving a $\log$-depth recursion.
+
+**Typical applications:** computing binomial coefficients $\binom{n}{k} \bmod p$ via Lucas' theorem or Granville's generalization, any formula involving factorials under a prime modulus.
+
+```cpp
+int factmod(int n, int p) {
+    vector<int> f(p);
+    f[0] = 1;
+    for (int i = 1; i < p; i++)
+        f[i] = f[i-1] * i % p;
+
+    int res = 1;
+    while (n > 1) {
+        if ((n/p) % 2)
+            res = p - res;
+        res = res * f[n%p] % p;
+        n /= p;
+    }
+    return res;
+}
+
+// Multiplicity of p in n! via Legendre's formula — O(log_p n)
+int multiplicity_factorial(int n, int p) {
+    int count = 0;
+    do {
+        n /= p;
+        count += n;
+    } while (n);
+    return count;
+}
+```
+
+</Accordion>
+
+<Accordion title="Discrete Logarithm">
+
+Find the smallest integer $x$ satisfying $a^x \equiv b \pmod m$ (where $\gcd(a, m) = 1$). The Baby-step Giant-step (BSGS) algorithm solves this in $O(\sqrt{m} \log m)$ time and $O(\sqrt{m})$ space.
+
+**Time complexity:** $O(\sqrt{m} \log m)$; $O(\sqrt{m})$ with hash map
+
+**Key insight:** Write $x = np - q$ with $n = \lceil \sqrt{m} \rceil$. Then $a^{np} \equiv b \cdot a^q \pmod m$. Precompute $f_1(p) = a^{np}$ for all $p$ ("giant steps") and $f_2(q) = b \cdot a^q$ for all $q$ ("baby steps"), then look for a match using a hash map.
+
+**Typical applications:** order-of-element computations, finding primitive roots, solving equations in cyclic groups, cryptographic discrete log problems.
+
+```cpp
+// Returns minimum x with a^x ≡ b (mod m), a and m coprime. Returns -1 if none.
+int solve(int a, int b, int m) {
+    a %= m, b %= m;
+    int n = sqrt(m) + 1;
+
+    int an = 1;
+    for (int i = 0; i < n; ++i)
+        an = (an * 1ll * a) % m;
+
+    unordered_map<int, int> vals;
+    for (int q = 0, cur = b; q <= n; ++q) {
+        vals[cur] = q;
+        cur = (cur * 1ll * a) % m;
+    }
+
+    for (int p = 1, cur = 1; p <= n; ++p) {
+        cur = (cur * 1ll * an) % m;
+        if (vals.count(cur)) {
+            int ans = n * p - vals[cur];
+            return ans;
+        }
+    }
+    return -1;
+}
+```
+
+</Accordion>
+
+<Accordion title="Primitive Root">
+
+A primitive root $g$ modulo $n$ is a generator of the multiplicative group $(\mathbb{Z}/n\mathbb{Z})^*$: every integer coprime to $n$ is congruent to some power of $g$. Primitive roots exist only for $n \in \{1, 2, 4, p^k, 2p^k\}$ (odd prime $p$).
+
+**Time complexity:** $O(Ans \cdot \log^2 n)$ expected, where $Ans = O(\log^6 p)$ for prime $p$
+
+**Key insight:** $g$ is a primitive root if and only if $g^{\phi(n)/p} \not\equiv 1 \pmod n$ for every prime factor $p$ of $\phi(n)$. It suffices to check only the divisors of the form $\phi(n)/p_i$ (not all proper divisors), reducing the number of checks from exponential to linear in the number of prime factors of $\phi(n)$.
+
+**Typical applications:** discrete logarithms and roots require primitive roots; NTT (number-theoretic transform) uses a primitive root of the prime modulus.
+
+```cpp
+int powmod(int a, int b, int p) {
+    int res = 1;
+    while (b)
+        if (b & 1)
+            res = int(res * 1ll * a % p), --b;
+        else
+            a = int(a * 1ll * a % p), b >>= 1;
+    return res;
+}
+ 
+// Find smallest primitive root modulo prime p
+int generator(int p) {
+    vector<int> fact;
+    int phi = p-1, n = phi;
+    for (int i = 2; i * i <= n; ++i)
+        if (n % i == 0) {
+            fact.push_back(i);
+            while (n % i == 0)
+                n /= i;
+        }
+    if (n > 1)
+        fact.push_back(n);
+ 
+    for (int res = 2; res <= p; ++res) {
+        bool ok = true;
+        for (size_t i = 0; i < fact.size() && ok; ++i)
+            ok &= powmod(res, phi / fact[i], p) != 1;
+        if (ok)  return res;
+    }
+    return -1;
+}
+```
+
+</Accordion>
+
+<Accordion title="Discrete Root">
+
+Given prime $n$ and integers $a$, $k$, find all $x$ satisfying $x^k \equiv a \pmod n$. This reduces to a discrete logarithm: express $x = g^y$ for a primitive root $g$, obtaining $(g^k)^y \equiv a \pmod n$, a standard BSGS problem.
+
+**Time complexity:** $O(\sqrt{n} \log n)$
+
+**Key insight:** Since $g$ is a primitive root modulo prime $n$, every nonzero element is a power of $g$. Substituting $x = g^y$ converts the $k$-th power equation into a linear congruence in $y$ (the discrete log), which BSGS solves. All solutions differ by $\phi(n) / \gcd(k, \phi(n))$ in the exponent.
+
+**Typical applications:** solving $x^2 \equiv a \pmod p$ (modular square roots), $k$-th roots in NTT-friendly prime fields.
+
+```cpp
+int gcd(int a, int b) {
+    return a ? gcd(b % a, a) : b;
+}
+
+int powmod(int a, int b, int p) {
+    int res = 1;
+    while (b > 0) {
+        if (b & 1) {
+            res = res * a % p;
+        }
+        a = a * a % p;
+        b >>= 1;
+    }
+    return res;
+}
+
+// Finds the primitive root modulo prime p
+int generator(int p) {
+    vector<int> fact;
+    int phi = p-1, n = phi;
+    for (int i = 2; i * i <= n; ++i) {
+        if (n % i == 0) {
+            while (n % i == 0) n /= i;
+            fact.push_back(i);
+        }
+    }
+    if (n > 1) fact.push_back(n);
+    for (int res = 2; res <= p; ++res) {
+        bool ok = true;
+        for (int f : fact)
+            ok &= powmod(res, phi / f, p) != 1;
+        if (ok) return res;
+    }
+    return -1;
+}
+```
+
+</Accordion>
+
+<Accordion title="Montgomery Multiplication">
+
+Montgomery multiplication computes $a \cdot b \bmod n$ without division by $n$, using only addition and bitwise shifts. It transforms numbers into "Montgomery space" where multiplication is carried out relative to a chosen $r = 2^m$ coprime to $n$.
+
+**Time complexity:** $O(1)$ per multiplication after $O(\log n)$ setup; essential when many multiplications mod a large $n$ are needed.
+
+**Key insight:** In Montgomery space, $\bar{x} = x \cdot r \bmod n$. The product $\bar{x} \cdot \bar{y}$ gives $x \cdot y \cdot r^2 \bmod n$; multiplying by $r^{-1}$ (the "reduction") is done cheaply by adding multiples of $n$ to cancel the low bits, then shifting — no true division needed.
+
+**Typical applications:** Miller-Rabin primality tests on 64- or 128-bit numbers, RSA and other cryptographic algorithms, fast NTT implementations.
+
+```cpp
+using u64 = uint64_t;
+using u128 = __uint128_t;
+using i128 = __int128_t;
+
+struct u256 {
+    u128 high, low;
+
+    static u256 mult(u128 x, u128 y) {
+        u64 a = x >> 64, b = x;
+        u64 c = y >> 64, d = y;
+        u128 ac = (u128)a * c;
+        u128 ad = (u128)a * d;
+        u128 bc = (u128)b * c;
+        u128 bd = (u128)b * d;
+        u128 carry = (u128)(u64)ad + (u128)(u64)bc + (bd >> 64u);
+        u128 high = ac + (ad >> 64u) + (bc >> 64u) + (carry >> 64u);
+        u128 low = (ad << 64u) + (bc << 64u) + bd;
+        return {high, low};
+    }
+};
+
+struct Montgomery {
+    Montgomery(u128 n) : mod(n), inv(1) {
+        for (int i = 0; i < 7; i++)
+            inv *= 2 - n * inv;
+    }
+
+    u128 init(u128 x) {
+        x %= mod;
+        for (int i = 0; i < 128; i++) {
+            x <<= 1;
+            if (x >= mod)
+                x -= mod;
+        }
+        return x;
+    }
+
+    u128 reduce(u256 x) {
+        u128 q = x.low * inv;
+        i128 a = x.high - u256::mult(q, mod).high;
+        if (a < 0)
+            a += mod;
+        return a;
+    }
+
+    u128 mult(u128 a, u128 b) {
+        return reduce(u256::mult(a, b));
+    }
+
+    u128 mod, inv;
+};
+```
+
+<Note>
+If your compiler supports `__int128`, you can compute `x * y % n` directly for 64-bit operands without Montgomery: `long long result = (__int128)x * y % n;`. Montgomery is most valuable for 128-bit moduli or when performing many multiplications in a tight loop.
+</Note>
+
+</Accordion>
+
+</AccordionGroup>

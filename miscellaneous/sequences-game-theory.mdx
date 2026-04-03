@@ -1,0 +1,662 @@
+---
+title: "Sequences, Game Theory & Scheduling"
+description: "RMQ, order statistics, MEX, maximum subarray, combinatorial game theory, scheduling algorithms, Floyd's cycle detection, Josephus problem, 15-puzzle, and the Stern-Brocot tree."
+---
+
+A reference for sequence queries, combinatorial game theory, classic scheduling, and miscellaneous algorithmic puzzles.
+
+## Sequences
+
+<AccordionGroup>
+
+<Accordion title="Range Minimum Query (RMQ)">
+
+Given an array `A[1..N]`, answer queries `(L, R)` asking for the minimum element in `A[L..R]`.
+
+**Data structure tradeoffs**
+
+| Structure | Query | Preprocessing | Notes |
+|---|---|---|---|
+| Sqrt-decomposition | O(√N) | O(N) | Simplest to implement |
+| Segment tree | O(log N) | O(N) | Supports updates |
+| Fenwick tree | O(log N) | O(N log N) | Only `L = 1` queries |
+| Sparse table | **O(1)** | O(N log N) | Static arrays only |
+| Sqrt tree | O(1) | O(N log log N) | Complex; static only |
+| DSU / Arpa's trick | O(1) | O(N) | Offline queries only |
+| Farach-Colton & Bender | O(1) | O(N) | Optimal; large constant |
+
+**Sparse table** is the go-to choice for static arrays in contest settings. It precomputes range minima for every power-of-two length, then answers any query in O(1) by overlapping two precomputed ranges.
+
+**Farach-Colton and Bender** achieves optimal O(N) preprocessing and O(1) queries by reducing the RMQ problem to ±1 RMQ on a Cartesian tree derived from a LCA computation.
+
+<Tip>
+For dynamic arrays (supporting point updates), use a segment tree. For static arrays where query speed is critical, use a sparse table.
+</Tip>
+
+</Accordion>
+
+<Accordion title="K-th order statistic in O(n)">
+
+Find the K-th largest element in an unsorted array of size N.
+
+**QuickSelect** adapts the QuickSort partition step: after partitioning around a pivot, recurse only into the half that must contain the K-th element. Expected time is O(N).
+
+```cpp expandable
+template <class T>
+T order_statistics(std::vector<T> a, unsigned n, unsigned k) {
+    using std::swap;
+    for (unsigned l = 1, r = n; ; ) {
+        if (r <= l + 1) {
+            if (r == l + 1 && a[r] < a[l])
+                swap(a[l], a[r]);
+            return a[k];
+        }
+
+        // Median-of-three pivot selection
+        unsigned mid = (l + r) >> 1;
+        swap(a[mid], a[l + 1]);
+        if (a[l] > a[r])     swap(a[l], a[r]);
+        if (a[l + 1] > a[r]) swap(a[l + 1], a[r]);
+        if (a[l] > a[l + 1]) swap(a[l], a[l + 1]);
+
+        // Partition around a[l+1]
+        unsigned i = l + 1, j = r;
+        const T cur = a[l + 1];
+        for (;;) {
+            while (a[++i] < cur);
+            while (a[--j] > cur);
+            if (i > j) break;
+            swap(a[i], a[j]);
+        }
+
+        a[l + 1] = a[j];
+        a[j] = cur;
+
+        if (j >= k) r = j - 1;
+        if (j <= k) l = i;
+    }
+}
+```
+
+**Notes:**
+
+- Shuffle `a` randomly before calling, or use a random pivot, to avoid worst-case O(N²) on adversarial inputs.
+- The deterministic **median-of-medians** algorithm guarantees O(N) worst case but has a larger constant.
+- `std::nth_element` in GCC runs in O(N log N) worst case (introselect), not strictly O(N).
+- The K smallest elements are exactly those smaller than the K-th element, findable with O(N) additional work after QuickSelect.
+
+</Accordion>
+
+<Accordion title="MEX (minimum excluded element)">
+
+The **MEX** of an array is the smallest non-negative integer not present in it.
+
+$$\text{mex}(\{0,1,2,4,5\}) = 3, \quad \text{mex}(\{0,1,2,3,4\}) = 5, \quad \text{mex}(\{1,2,3,4,5\}) = 0$$
+
+The MEX of an array of size N is always at most N.
+
+**O(N log N) — set-based**
+
+```cpp
+int mex(vector<int> const& A) {
+    set<int> b(A.begin(), A.end());
+    int result = 0;
+    while (b.count(result))
+        ++result;
+    return result;
+}
+```
+
+**O(N) — boolean array (single-use)**
+
+```cpp
+int mex(vector<int> const& A) {
+    static bool used[MAX_N + 1] = {0};
+
+    for (int x : A)
+        if (x <= MAX_N) used[x] = true;
+
+    int result = 0;
+    while (used[result])
+        ++result;
+
+    for (int x : A)
+        if (x <= MAX_N) used[x] = false;
+
+    return result;
+}
+```
+
+**O(log N) per update — dynamic MEX with updates**
+
+Maintain a `map<int,int>` for element frequencies and a `set<int>` of currently missing values. `*missing.begin()` is always the MEX. An update costs O(log N) and the MEX query is O(1).
+
+```cpp expandable
+class Mex {
+    map<int, int> frequency;
+    set<int> missing_numbers;
+    vector<int> A;
+
+public:
+    Mex(vector<int> const& A) : A(A) {
+        for (int i = 0; i <= (int)A.size(); i++)
+            missing_numbers.insert(i);
+        for (int x : A) {
+            ++frequency[x];
+            missing_numbers.erase(x);
+        }
+    }
+
+    int mex() {
+        return *missing_numbers.begin();
+    }
+
+    void update(int idx, int new_value) {
+        if (--frequency[A[idx]] == 0)
+            missing_numbers.insert(A[idx]);
+        A[idx] = new_value;
+        ++frequency[new_value];
+        missing_numbers.erase(new_value);
+    }
+};
+```
+
+</Accordion>
+
+<Accordion title="Maximum subarray sum (Kadane's algorithm)">
+
+Find the contiguous subarray of `a[0..n-1]` with the largest sum.
+
+**Algorithm 1 — prefix sum approach (O(N))**
+
+Track the running prefix sum and the minimum prefix sum seen so far. The best subarray ending at `r` has sum `prefix[r] - min(prefix[0..r-1])`.
+
+```cpp
+// Returns the maximum subarray sum only
+int ans = a[0], sum = 0, min_sum = 0;
+for (int r = 0; r < n; ++r) {
+    sum += a[r];
+    ans = max(ans, sum - min_sum);
+    min_sum = min(min_sum, sum);
+}
+```
+
+With boundary tracking:
+
+```cpp
+int ans = a[0], ans_l = 0, ans_r = 0;
+int sum = 0, min_sum = 0, min_pos = -1;
+
+for (int r = 0; r < n; ++r) {
+    sum += a[r];
+    int cur = sum - min_sum;
+    if (cur > ans) {
+        ans = cur;
+        ans_l = min_pos + 1;
+        ans_r = r;
+    }
+    if (sum < min_sum) {
+        min_sum = sum;
+        min_pos = r;
+    }
+}
+```
+
+**Algorithm 2 — Kadane's algorithm (O(N))**
+
+Accumulate a running sum; reset to zero whenever it goes negative. The answer is the running maximum.
+
+```cpp
+int ans = a[0], sum = 0;
+for (int r = 0; r < n; ++r) {
+    sum += a[r];
+    ans = max(ans, sum);
+    sum = max(sum, 0);
+}
+```
+
+**Extensions:**
+
+- **Minimum subarray sum:** negate all elements and run the same algorithm.
+- **Constrained length:** restrict the window in the prefix-sum formulation using a sliding minimum data structure.
+- **2D maximum submatrix:** fix left and right column boundaries, collapse each row into a 1D array, and apply Kadane — total O(N³).
+- **Maximum average subarray:** binary search on the target average `λ`, subtract `λ` from each element, then check for a positive-sum subarray of minimum length.
+
+</Accordion>
+
+</AccordionGroup>
+
+## Game theory
+
+<AccordionGroup>
+
+<Accordion title="Games on arbitrary graphs">
+
+Model a two-player game as a directed graph where vertices are game states and edges are legal moves. A player who cannot move loses (normal play convention).
+
+**Classification of vertices:**
+
+- **Losing vertex:** all outgoing edges lead to winning vertices (or there are none).
+- **Winning vertex:** at least one outgoing edge leads to a losing vertex.
+- **Draw vertex:** neither rule applies after full propagation.
+
+**O(m) algorithm:** start a reverse-edge DFS from every initially known losing or winning vertex. Propagate:
+
+- From a **losing** vertex `v`: any predecessor `u` is a **winning** vertex.
+- From a **winning** vertex `v`: decrement the out-degree counter of predecessor `u`; if it reaches zero, `u` is a **losing** vertex.
+
+```cpp
+vector<vector<int>> adj_rev;
+vector<bool> winning, losing, visited;
+vector<int> degree;
+
+void dfs(int v) {
+    visited[v] = true;
+    for (int u : adj_rev[v]) {
+        if (!visited[u]) {
+            if (losing[v])
+                winning[u] = true;
+            else if (--degree[u] == 0)
+                losing[u] = true;
+            else
+                continue;
+            dfs(u);
+        }
+    }
+}
+```
+
+**Example: policeman and thief on a grid**
+
+Encode the game state as `(P, T, whose_turn)` where `P` and `T` are grid positions. Build the explicit reverse-adjacency graph, seed winning/losing states from terminal positions, then run DFS.
+
+```cpp expandable
+struct State { int P, T; bool Pstep; };
+
+vector<State> adj_rev[100][100][2];
+bool winning[100][100][2];
+bool losing[100][100][2];
+bool visited[100][100][2];
+int degree[100][100][2];
+
+void dfs(State v) {
+    visited[v.P][v.T][v.Pstep] = true;
+    for (State u : adj_rev[v.P][v.T][v.Pstep]) {
+        if (!visited[u.P][u.T][u.Pstep]) {
+            if (losing[v.P][v.T][v.Pstep])
+                winning[u.P][u.T][u.Pstep] = true;
+            else if (--degree[u.P][u.T][u.Pstep] == 0)
+                losing[u.P][u.T][u.Pstep] = true;
+            else
+                continue;
+            dfs(u);
+        }
+    }
+}
+```
+
+**Complexity:** O(m) — each edge and each winning/losing vertex is visited at most once.
+
+</Accordion>
+
+<Accordion title="Sprague-Grundy theorem and Nim">
+
+**Nim** is played with several piles of stones. A move removes any positive number of stones from one pile. The player who cannot move (all piles empty) loses.
+
+**Bouton's theorem:** the current player wins if and only if the XOR of all pile sizes is non-zero.
+
+**Proof sketch:**
+
+- If XOR = 0, every move produces a state with non-zero XOR (so the opponent can always restore XOR = 0).
+- If XOR ≠ 0, there always exists a valid move that produces XOR = 0 (reduce the pile whose leading XOR bit is set to `size XOR s`).
+
+**Misère Nim:** the last player to move *loses*. Play standard Nim strategy until only single-stone piles remain, then choose a move leaving an odd number of single-stone piles (the reverse parity target).
+
+---
+
+**Sprague-Grundy theorem**
+
+Every position in any finite, impartial, perfect-information two-player game is equivalent to a single Nim pile of some size — its **Grundy value** (nim-value).
+
+$$g(v) = \text{mex}\bigl\{g(v_1), g(v_2), \ldots, g(v_k)\bigr\}$$
+
+where `v₁, …, vₖ` are the positions reachable from `v` and `mex` is the minimum excludant. A position with `g(v) = 0` is losing; otherwise it is winning.
+
+**Combining independent games:** the Grundy value of a sum of independent games equals the XOR of their individual Grundy values.
+
+**Algorithm:**
+
+1. Compute Grundy values bottom-up from terminal states (Grundy value 0).
+2. For a compound game, XOR the values of all components.
+3. If the total XOR is 0, the position is losing; otherwise winning.
+
+**Example — Crosses-crosses (1×n strip):**
+
+Place crosses on a 1×n strip; no two adjacent cells may both have crosses. Placing a cross in cell `i` splits the strip into two independent sub-games of lengths `i - 2` and `n - i - 1`.
+
+$$g(n) = \text{mex}\Bigl(\{g(n-2)\} \cup \{g(i-2) \oplus g(n-i-1) \mid 2 \le i \le n-1\}\Bigr)$$
+
+This recurrence is O(n²) and the values are periodic with period 34 starting at n = 52.
+
+</Accordion>
+
+</AccordionGroup>
+
+## Scheduling
+
+<AccordionGroup>
+
+<Accordion title="Scheduling on one machine">
+
+Schedule `n` jobs on a single machine to minimize total penalty. Job `i` takes `t_i` time and incurs penalty `f_i(t)` for waiting time `t` before processing.
+
+**Linear penalty: `f_i(t) = c_i * t`**
+
+Use the **permutation method**: swapping adjacent jobs `i` and `i+1` changes the total penalty by `c_i * t_{i+1} - c_{i+1} * t_i`. The schedule is optimal when no swap reduces the penalty, which gives the comparator:
+
+$$\frac{c_i}{t_i} \ge \frac{c_{i+1}}{t_{i+1}}$$
+
+**Optimal schedule:** sort jobs in descending order of `c_i / t_i`.
+
+**Exponential penalty: `f_i(t) = c_i * exp(α * t)` (α > 0)**
+
+Sort in descending order of:
+
+$$v_i = \frac{1 - e^{\alpha t_i}}{c_i}$$
+
+**Identical monotone penalty:** sort jobs in ascending order of `t_i`.
+
+**Livshits-Kladov theorem:** the permutation method applies *only* to these three families of penalty functions (linear, exponential, identical monotone). All three yield O(N log N) optimal schedules.
+
+</Accordion>
+
+<Accordion title="Scheduling on two machines (Johnson's rule)">
+
+Process `n` jobs sequentially through machine 1 then machine 2. Job `i` takes `a_i` time on machine 1 and `b_i` time on machine 2. Find the order that minimizes the total completion time.
+
+**Johnson's rule:**
+
+1. Sort jobs by `min(a_i, b_i)`.
+2. Jobs where `a_i < b_i` (faster on machine 1) go first, in ascending `min` order.
+3. Jobs where `a_i >= b_i` (faster on machine 2) go last, in descending `min` order.
+
+This is an O(N log N) exact algorithm. The problem is NP-complete for three or more machines.
+
+```cpp
+struct Job {
+    int a, b, idx;
+    bool operator<(Job o) const {
+        return min(a, b) < min(o.a, o.b);
+    }
+};
+
+vector<Job> johnsons_rule(vector<Job> jobs) {
+    sort(jobs.begin(), jobs.end());
+    vector<Job> a, b;
+    for (Job j : jobs) {
+        if (j.a < j.b) a.push_back(j);
+        else            b.push_back(j);
+    }
+    a.insert(a.end(), b.rbegin(), b.rend());
+    return a;
+}
+
+pair<int, int> finish_times(vector<Job> const& jobs) {
+    int t1 = 0, t2 = 0;
+    for (Job j : jobs) {
+        t1 += j.a;
+        t2 = max(t2, t1) + j.b;
+    }
+    return {t1, t2};
+}
+```
+
+</Accordion>
+
+<Accordion title="Scheduling with deadlines and durations">
+
+Maximize the number of completed jobs, where each job `i` has a deadline `d_i` and a duration `p_i`. Jobs cannot be interrupted once started.
+
+**Greedy algorithm (O(N log N)):**
+
+1. Sort jobs by deadline in descending order.
+2. Maintain a priority queue ordered by remaining duration (shortest first).
+3. For each job, add it to the queue, then greedily fill the time slot between consecutive deadlines with the shortest jobs available — splitting partially completed jobs back into the queue.
+
+```cpp
+struct Job {
+    int deadline, duration, idx;
+    bool operator<(Job o) const {
+        return deadline < o.deadline;
+    }
+};
+
+vector<int> compute_schedule(vector<Job> jobs) {
+    sort(jobs.begin(), jobs.end());
+    set<pair<int,int>> s; // {duration, idx}
+    vector<int> schedule;
+
+    for (int i = (int)jobs.size() - 1; i >= 0; i--) {
+        int t = jobs[i].deadline - (i ? jobs[i-1].deadline : 0);
+        s.insert({jobs[i].duration, jobs[i].idx});
+
+        while (t && !s.empty()) {
+            auto it = s.begin();
+            if (it->first <= t) {
+                t -= it->first;
+                schedule.push_back(it->second);
+            } else {
+                s.insert({it->first - t, it->second});
+                t = 0;
+            }
+            s.erase(it);
+        }
+    }
+    return schedule;
+}
+```
+
+</Accordion>
+
+</AccordionGroup>
+
+## Miscellaneous
+
+<AccordionGroup>
+
+<Accordion title="Floyd's cycle detection (tortoise and hare)">
+
+Detect a cycle in a linked list and find its entry point using only O(1) extra space.
+
+**Step 1 — detect the cycle**
+
+Move `slow` one step and `fast` two steps per iteration. If they ever point to the same node, a cycle exists.
+
+```cpp
+// Java-style pseudocode — adapt for C++ linked list as needed
+// hasCycle: returns true if a cycle exists
+ListNode* slow = head;
+ListNode* fast = head;
+bool found = false;
+while (fast != nullptr && fast->next != nullptr) {
+    slow = slow->next;
+    fast = fast->next->next;
+    if (slow == fast) { found = true; break; }
+}
+```
+
+**Step 2 — find the cycle entry**
+
+Reset `slow` to `head`. Advance both pointers one step at a time. They meet exactly at the cycle entry point.
+
+```cpp
+// Assumes a cycle was detected; slow and fast point to the meeting node
+slow = head;
+while (slow != fast) {
+    slow = slow->next;
+    fast = fast->next;
+}
+// slow == fast == cycle entry point
+```
+
+**Why it works**
+
+Let `a` = distance from head to cycle entry, `b` = distance from entry to meeting point, `L` = cycle length. When `slow` has traveled `a + b` steps, `fast` has traveled `2(a + b)` steps. The excess `2(a+b) - (a+b) = a + b` is a multiple of `L`, so `fast` is `b` steps ahead of the entry inside the cycle. Resetting `slow` to head and advancing both by `a` steps brings them both to the entry.
+
+**Applications:** cycle detection in linked lists, detecting duplicate numbers (treat array indices as a linked list), detecting loops in functional iteration sequences.
+
+</Accordion>
+
+<Accordion title="Josephus problem">
+
+`n` people stand in a circle. Every `k`-th person is eliminated. Find the position of the last survivor.
+
+**O(n) recurrence**
+
+Number positions from 0. Let `J(n, k)` be the survivor's 0-indexed position for `n` people:
+
+$$J(1, k) = 0$$
+$$J(n, k) = (J(n-1, k) + k) \bmod n$$
+
+Recursive implementation (1-indexed output):
+
+```cpp
+int josephus(int n, int k) {
+    return n > 1 ? (josephus(n-1, k) + k - 1) % n + 1 : 1;
+}
+```
+
+Iterative version (faster; no stack overhead):
+
+```cpp
+int josephus(int n, int k) {
+    int res = 0;
+    for (int i = 1; i <= n; ++i)
+        res = (res + k) % i;
+    return res + 1; // convert back to 1-indexed
+}
+```
+
+**O(k log n) algorithm for small k**
+
+When `k` is much smaller than `n`, eliminate `floor(n/k)` people per round without individual steps, then fix up the index offset.
+
+```cpp expandable
+int josephus(int n, int k) {
+    if (n == 1) return 0;
+    if (k == 1) return n - 1;
+    if (k > n)  return (josephus(n - 1, k) + k) % n;
+    int cnt = n / k;
+    int res = josephus(n - cnt, k);
+    res -= n % k;
+    if (res < 0) res += n;
+    else         res += res / (k - 1);
+    return res;
+}
+```
+
+**Special case k = 2**
+
+The survivor's 1-indexed position is:
+
+$$J(n, 2) = 1 + 2\left(n - 2^{\lfloor \log_2 n \rfloor}\right)$$
+
+</Accordion>
+
+<Accordion title="15-puzzle solvability check">
+
+The 15-puzzle is a 4×4 sliding tile game with tiles 1–15 and one empty cell. Determine whether a given configuration is reachable from the solved state.
+
+**Theorem:** a configuration is solvable if and only if `N + K` is even, where:
+
+- `N` = number of inversions in the tile sequence (ignoring the empty cell)
+- `K` = row index of the empty cell (1-indexed from top)
+
+An inversion is a pair `(a_i, a_j)` with `i < j` but `a_i > a_j`.
+
+```cpp
+int a[16];
+for (int i = 0; i < 16; ++i)
+    cin >> a[i];
+
+int inv = 0;
+for (int i = 0; i < 16; ++i)
+    if (a[i])
+        for (int j = 0; j < i; ++j)
+            if (a[j] > a[i])
+                ++inv;
+
+for (int i = 0; i < 16; ++i)
+    if (a[i] == 0)
+        inv += 1 + i / 4; // add row index K (1-indexed)
+
+puts((inv & 1) ? "No Solution" : "Solution Exists");
+```
+
+**Proof history:** Johnson (1879) proved that odd `N + K` positions are unsolvable. Story (1879) proved all even `N + K` positions have a solution. Archer (1999) gave a simpler proof.
+
+</Accordion>
+
+<Accordion title="Stern-Brocot tree and Farey sequences">
+
+**Stern-Brocot tree**
+
+An infinite binary tree enumerating every positive rational exactly once in reduced form, in ascending order. Built by repeatedly inserting the **mediant** `(a+c)/(b+d)` between adjacent fractions `a/b` and `c/d`, starting from `0/1` and `1/0`.
+
+**Key property:** for any two adjacent fractions `a/b` and `c/d` in the tree, `bc - ad = 1`. This implies all fractions are irreducible.
+
+**Finding a fraction's path (naive — O(p+q) steps):**
+
+```cpp
+string find(int p, int q) {
+    int pL = 0, qL = 1, pR = 1, qR = 0, pM = 1, qM = 1;
+    string res;
+    while (pM != p || qM != q) {
+        if (p * qM < pM * q) {
+            res += 'L';
+            tie(pR, qR) = {pM, qM};
+        } else {
+            res += 'R';
+            tie(pL, qL) = {pM, qM};
+        }
+        tie(pM, qM) = pair{pL + pR, qL + qR};
+    }
+    return res;
+}
+```
+
+**Logarithmic search (O(log(p+q)) — run-length encoding via continued fractions):**
+
+```cpp
+auto find(int p, int q) {
+    bool right = true;
+    vector<pair<int, char>> res;
+    while (q) {
+        res.emplace_back(p / q, right ? 'R' : 'L');
+        tie(p, q) = pair{q, p % q};
+        right ^= 1;
+    }
+    res.back().first--;
+    return res;
+}
+```
+
+The path encodes the continued fraction representation of `p/q`. Approximating an irrational number in the Stern-Brocot tree yields its convergents — the best rational approximations with bounded denominator (the original watchmaking application).
+
+---
+
+**Farey sequence**
+
+The Farey sequence of order `n` lists all reduced fractions in `[0, 1]` with denominator ≤ n in ascending order. It is obtained from the Stern-Brocot tree by keeping only fractions whose denominator does not exceed `n`.
+
+**Length of Fₙ:**
+
+$$L_n = 1 + \sum_{k=1}^n \varphi(k)$$
+
+where `φ` is Euler's totient function. Each new order adds `φ(n)` fractions (the irreducible fractions with denominator exactly `n`).
+
+**Neighbor property (Cauchy):** any two adjacent fractions `a/b` and `c/d` in a Farey sequence satisfy `bc - ad = 1`, matching the Stern-Brocot adjacency invariant.
+
+</Accordion>
+
+</AccordionGroup>

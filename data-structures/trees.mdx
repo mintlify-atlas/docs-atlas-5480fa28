@@ -1,0 +1,546 @@
+---
+title: "Tree-Based Data Structures"
+description: "DSU, Fenwick Tree, Sqrt Decomposition, Segment Tree, Treap, Sqrt Tree, and Randomized Heap — seven essential tree-shaped data structures for competitive programming."
+keywords: ["DSU", "union find", "fenwick tree", "BIT", "segment tree", "treap", "sqrt decomposition", "sqrt tree", "randomized heap", "competitive programming"]
+---
+
+Tree-based data structures power the majority of non-trivial competitive programming solutions. This page covers seven structures ranging from the near-constant-time DSU to the O(1)-query Sqrt Tree, with full C++ implementations extracted from CP-Algorithms source.
+
+---
+
+## Disjoint Set Union (DSU / Union-Find)
+
+<AccordionGroup>
+<Accordion title="What problem it solves">
+    DSU maintains a partition of elements into disjoint sets and supports two core operations efficiently:
+
+    - `find_set(v)` — return the representative (root) of the set containing `v`
+    - `union_sets(a, b)` — merge the sets containing `a` and `b`
+
+    It answers "are `a` and `b` in the same set?" in nearly O(1) time.
+
+    | Operation   | Time complexity                  |
+    |-------------|----------------------------------|
+    | make_set    | O(1)                             |
+    | find_set    | O(α(n)) amortized                |
+    | union_sets  | O(α(n)) amortized                |
+
+    α(n) is the inverse Ackermann function — effectively constant for all practical n.
+</Accordion>
+
+<Accordion title="Path compression + union by rank implementation">
+    Path compression flattens the tree on every `find_set` call. Union by rank always attaches the shallower tree to the deeper one. Together they achieve O(α(n)) amortized per operation.
+
+    ```cpp
+    int parent[MAXN];
+    int rank_[MAXN];
+
+    void make_set(int v) {
+        parent[v] = v;
+        rank_[v] = 0;
+    }
+
+    // Path compression: attach every node directly to the root
+    int find_set(int v) {
+        if (v == parent[v])
+            return v;
+        return parent[v] = find_set(parent[v]);
+    }
+
+    // Union by rank: attach smaller-depth tree under deeper one
+    void union_sets(int a, int b) {
+        a = find_set(a);
+        b = find_set(b);
+        if (a != b) {
+            if (rank_[a] < rank_[b])
+                swap(a, b);
+            parent[b] = a;
+            if (rank_[a] == rank_[b])
+                rank_[a]++;
+        }
+    }
+    ```
+
+    **Contest use cases:** Kruskal's MST algorithm, connected components in dynamic graphs, offline LCA (Tarjan), bipartiteness checking, percolation problems, grouping elements by equivalence relations.
+</Accordion>
+
+<Accordion title="DSU with rollback (no path compression)">
+    When you need to undo union operations (e.g., in offline divide-and-conquer), drop path compression but keep union by rank. Each operation costs O(log n) but is fully reversible via a stack of saved states.
+
+    ```cpp
+    // Store parent and rank before each union; restore on rollback
+    struct SavedState { int v, rnkv, u, rnku; };
+    stack<SavedState> history;
+
+    void union_with_rollback(int v, int u) {
+        v = find_set(v);  // find_set without path compression
+        u = find_set(u);
+        if (v == u) return;
+        if (rank_[v] > rank_[u]) swap(v, u);
+        history.push({v, rank_[v], u, rank_[u]});
+        parent[v] = u;
+        if (rank_[u] == rank_[v]) rank_[u]++;
+    }
+
+    void rollback() {
+        SavedState s = history.top(); history.pop();
+        parent[s.v] = s.v;
+        rank_[s.v] = s.rnkv;
+        parent[s.u] = s.u;
+        rank_[s.u] = s.rnku;
+    }
+    ```
+</Accordion>
+</AccordionGroup>
+
+---
+
+## Fenwick Tree (Binary Indexed Tree)
+
+<AccordionGroup>
+<Accordion title="What problem it solves">
+    A Fenwick Tree (BIT) supports prefix sum queries and point updates on an array, both in O(log n). It uses O(n) memory and is significantly simpler to implement than a segment tree for sum queries.
+
+    | Operation        | Time complexity |
+    |------------------|----------------|
+    | Build            | O(n log n) or O(n) |
+    | Point update     | O(log n)        |
+    | Prefix sum query | O(log n)        |
+    | Range sum query  | O(log n)        |
+
+    The structure is based on the function g(i) = i & (i+1), which strips trailing set bits from i, determining which range each tree node covers.
+</Accordion>
+
+<Accordion title="Standard implementation (0-indexed)">
+    ```cpp
+    struct FenwickTree {
+        vector<int> bit;
+        int n;
+
+        FenwickTree(int n) : n(n), bit(n, 0) {}
+
+        FenwickTree(vector<int> const &a) : FenwickTree(a.size()) {
+            for (size_t i = 0; i < a.size(); i++)
+                add(i, a[i]);
+        }
+
+        // Prefix sum [0, r]
+        int sum(int r) {
+            int ret = 0;
+            for (; r >= 0; r = (r & (r + 1)) - 1)
+                ret += bit[r];
+            return ret;
+        }
+
+        // Range sum [l, r]
+        int sum(int l, int r) {
+            return sum(r) - sum(l - 1);
+        }
+
+        // Add delta to element at idx
+        void add(int idx, int delta) {
+            for (; idx < n; idx = idx | (idx + 1))
+                bit[idx] += delta;
+        }
+    };
+    ```
+
+    **Contest use cases:** inversion counting, order statistics (with binary search on BIT), 2D BIT for 2D prefix sums, range update / point query (difference array trick), frequency tables.
+</Accordion>
+
+<Accordion title="Range update and point query">
+    By storing a difference array in the BIT, you can add a value to every element in `[l, r]` in O(log n) and query any single element in O(log n).
+
+    ```cpp
+    void add(int idx, int val) {
+        for (++idx; idx < n; idx += idx & -idx)
+            bit[idx] += val;
+    }
+
+    void range_add(int l, int r, int val) {
+        add(l, val);
+        add(r + 1, -val);
+    }
+
+    int point_query(int idx) {
+        int ret = 0;
+        for (++idx; idx > 0; idx -= idx & -idx)
+            ret += bit[idx];
+        return ret;
+    }
+    ```
+</Accordion>
+</AccordionGroup>
+
+---
+
+## Sqrt Decomposition
+
+<AccordionGroup>
+<Accordion title="What problem it solves">
+    Sqrt Decomposition divides an array of n elements into blocks of size √n. It enables range queries and point/range updates in O(√n) — a practical middle ground between O(1) lookup and O(n) brute force.
+
+    | Operation         | Time complexity |
+    |-------------------|----------------|
+    | Build             | O(n)            |
+    | Range sum query   | O(√n)           |
+    | Point update      | O(1)            |
+    | Range min update  | O(√n)           |
+</Accordion>
+
+<Accordion title="Range sum query implementation">
+    ```cpp
+    // input data
+    int n;
+    vector<int> a(n);
+
+    // preprocessing: block sums
+    int len = (int)sqrt(n + .0) + 1;
+    vector<int> b(len);
+    for (int i = 0; i < n; ++i)
+        b[i / len] += a[i];
+
+    // range sum query [l, r]
+    int sum = 0;
+    int c_l = l / len, c_r = r / len;
+    if (c_l == c_r) {
+        for (int i = l; i <= r; ++i)
+            sum += a[i];
+    } else {
+        for (int i = l, end = (c_l + 1) * len - 1; i <= end; ++i)
+            sum += a[i];
+        for (int i = c_l + 1; i <= c_r - 1; ++i)
+            sum += b[i];
+        for (int i = c_r * len; i <= r; ++i)
+            sum += a[i];
+    }
+    ```
+
+    **Contest use cases:** offline range queries where a segment tree is overkill, Mo's algorithm (sorting queries by block for O((N+Q)√N) total), problems requiring simultaneous range updates and range queries without lazy propagation.
+</Accordion>
+
+<Accordion title="Mo's algorithm">
+    Mo's algorithm answers offline range queries in O((N+Q)√N) by sorting queries so that the data structure window moves as little as possible.
+
+    ```cpp
+    int block_size;
+
+    struct Query {
+        int l, r, idx;
+        bool operator<(Query other) const {
+            return make_pair(l / block_size, r) <
+                   make_pair(other.l / block_size, other.r);
+        }
+    };
+
+    vector<int> mo_s_algorithm(vector<Query> queries) {
+        vector<int> answers(queries.size());
+        sort(queries.begin(), queries.end());
+
+        int cur_l = 0, cur_r = -1;
+        for (Query q : queries) {
+            while (cur_l > q.l) { cur_l--; add(cur_l); }
+            while (cur_r < q.r) { cur_r++; add(cur_r); }
+            while (cur_l < q.l) { remove(cur_l); cur_l++; }
+            while (cur_r > q.r) { remove(cur_r); cur_r--; }
+            answers[q.idx] = get_answer();
+        }
+        return answers;
+    }
+    ```
+</Accordion>
+</AccordionGroup>
+
+---
+
+## Segment Tree
+
+<AccordionGroup>
+<Accordion title="What problem it solves">
+    A Segment Tree stores information about array intervals in a binary tree, supporting both point updates and range queries in O(log n). It generalises to handle range updates via lazy propagation, and can be adapted for dozens of different aggregate functions (sum, min, max, GCD, …).
+
+    | Operation          | Time complexity |
+    |--------------------|----------------|
+    | Build              | O(n)            |
+    | Point update       | O(log n)        |
+    | Range query        | O(log n)        |
+    | Range update (lazy)| O(log n)        |
+    | Space              | O(n) (4n array) |
+</Accordion>
+
+<Accordion title="Build and point update">
+    The tree is stored implicitly as an array of size 4n. Node v covers segment [tl, tr]; its children are at 2v and 2v+1.
+
+    ```cpp
+    int n, t[4 * MAXN];
+
+    void build(int a[], int v, int tl, int tr) {
+        if (tl == tr) {
+            t[v] = a[tl];
+        } else {
+            int tm = (tl + tr) / 2;
+            build(a, v * 2, tl, tm);
+            build(a, v * 2 + 1, tm + 1, tr);
+            t[v] = t[v * 2] + t[v * 2 + 1];
+        }
+    }
+
+    void update(int v, int tl, int tr, int pos, int new_val) {
+        if (tl == tr) {
+            t[v] = new_val;
+        } else {
+            int tm = (tl + tr) / 2;
+            if (pos <= tm)
+                update(v * 2, tl, tm, pos, new_val);
+            else
+                update(v * 2 + 1, tm + 1, tr, pos, new_val);
+            t[v] = t[v * 2] + t[v * 2 + 1];
+        }
+    }
+    ```
+</Accordion>
+
+<Accordion title="Range sum query">
+    ```cpp
+    int sum(int v, int tl, int tr, int l, int r) {
+        if (l > r)
+            return 0;
+        if (l == tl && r == tr)
+            return t[v];
+        int tm = (tl + tr) / 2;
+        return sum(v * 2, tl, tm, l, min(r, tm))
+             + sum(v * 2 + 1, tm + 1, tr, max(l, tm + 1), r);
+    }
+    ```
+
+    Call with `sum(1, 0, n-1, l, r)`. The function visits at most O(log n) nodes per query.
+
+    **Contest use cases:** nearly any problem that needs both updates and range aggregates — range sum, range min/max, range GCD, number of zeros, find k-th order statistic. Lazy propagation extends it to range assignments and range additions.
+</Accordion>
+
+<Accordion title="Finding max and its count (advanced combine)">
+    When the aggregate function is more complex, store a pair at each node and implement a `combine` function:
+
+    ```cpp expandable
+    pair<int, int> t[4 * MAXN];  // (max_value, count)
+
+    pair<int, int> combine(pair<int, int> a, pair<int, int> b) {
+        if (a.first > b.first) return a;
+        if (b.first > a.first) return b;
+        return {a.first, a.second + b.second};
+    }
+
+    void build(int a[], int v, int tl, int tr) {
+        if (tl == tr) {
+            t[v] = {a[tl], 1};
+        } else {
+            int tm = (tl + tr) / 2;
+            build(a, v * 2, tl, tm);
+            build(a, v * 2 + 1, tm + 1, tr);
+            t[v] = combine(t[v * 2], t[v * 2 + 1]);
+        }
+    }
+    ```
+</Accordion>
+</AccordionGroup>
+
+---
+
+## Treap (Randomized BST)
+
+<AccordionGroup>
+<Accordion title="What problem it solves">
+    A treap is a binary search tree by key and a heap by randomly assigned priority. The random priorities keep the tree balanced with high probability, giving O(log n) expected time for all operations — without the complex rotations of AVL or red-black trees.
+
+    | Operation | Time complexity (expected) |
+    |-----------|---------------------------|
+    | Insert    | O(log n)                  |
+    | Search    | O(log n)                  |
+    | Erase     | O(log n)                  |
+    | Split     | O(log n)                  |
+    | Merge     | O(log n)                  |
+    | Build     | O(n) offline              |
+</Accordion>
+
+<Accordion title="Core structure and split / merge">
+    All operations reduce to `split` and `merge`:
+
+    ```cpp
+    struct item {
+        int key, prior;
+        item *l, *r;
+        item() {}
+        item(int key) : key(key), prior(rand()), l(NULL), r(NULL) {}
+        item(int key, int prior) : key(key), prior(prior), l(NULL), r(NULL) {}
+    };
+    typedef item* pitem;
+    ```
+
+    ```cpp
+    // Split t into L (keys <= key) and R (keys > key)
+    void split(pitem t, int key, pitem &l, pitem &r) {
+        if (!t)
+            l = r = NULL;
+        else if (t->key <= key)
+            split(t->r, key, t->r, r), l = t;
+        else
+            split(t->l, key, l, t->l), r = t;
+    }
+
+    // Merge L and R (all keys in L < all keys in R)
+    void merge(pitem &t, pitem l, pitem r) {
+        if (!l || !r)
+            t = l ? l : r;
+        else if (l->prior > r->prior)
+            merge(l->r, l->r, r), t = l;
+        else
+            merge(r->l, l, r->l), t = r;
+    }
+    ```
+</Accordion>
+
+<Accordion title="Insert, erase, and union">
+    ```cpp expandable
+    void insert(pitem &t, pitem it) {
+        if (!t)
+            t = it;
+        else if (it->prior > t->prior)
+            split(t, it->key, it->l, it->r), t = it;
+        else
+            insert(t->key <= it->key ? t->r : t->l, it);
+    }
+
+    void erase(pitem &t, int key) {
+        if (t->key == key) {
+            pitem th = t;
+            merge(t, t->l, t->r);
+            delete th;
+        } else {
+            erase(key < t->key ? t->l : t->r, key);
+        }
+    }
+
+    pitem unite(pitem l, pitem r) {
+        if (!l || !r) return l ? l : r;
+        if (l->prior < r->prior) swap(l, r);
+        pitem lt, rt;
+        split(r, l->key, lt, rt);
+        l->l = unite(l->l, lt);
+        l->r = unite(l->r, rt);
+        return l;
+    }
+    ```
+
+    **Contest use cases:** implicit treap for sequences with O(log n) split/merge (rope-like), order-statistics tree, dynamic sorted sets with merge, k-th element in dynamic sequence.
+</Accordion>
+</AccordionGroup>
+
+---
+
+## Sqrt Tree
+
+<AccordionGroup>
+<Accordion title="What problem it solves">
+    Sqrt Tree answers arbitrary associative range queries (min, max, GCD, sum, AND, OR, XOR, …) in **O(1)** per query after O(n log log n) preprocessing. It improves on Sparse Table by supporting updates in O(√n) and extending beyond idempotent functions.
+
+    | Operation      | Time complexity     |
+    |----------------|---------------------|
+    | Build          | O(n log log n)      |
+    | Range query    | O(1)                |
+    | Point update   | O(√n)               |
+    | Space          | O(n log log n)      |
+</Accordion>
+
+<Accordion title="Structure and O(1) query">
+    The tree divides the array into √n blocks recursively. Each node stores `prefixOp`, `suffixOp`, and a `between` table. Queries covering multiple blocks use these precomputed values and never recurse more than O(log log n) levels. With power-of-two block sizes, the correct layer can be found with a single XOR and bit-width operation, achieving O(1).
+
+    ```cpp expandable
+    SqrtTreeItem op(const SqrtTreeItem &a, const SqrtTreeItem &b);
+
+    inline int log2Up(int n) {
+        int res = 0;
+        while ((1 << res) < n) res++;
+        return res;
+    }
+
+    class SqrtTree {
+    private:
+        int n, lg, indexSz;
+        vector<SqrtTreeItem> v;
+        vector<int> clz, layers, onLayer;
+        vector<vector<SqrtTreeItem>> pref, suf, between;
+
+        inline void buildBlock(int layer, int l, int r) {
+            pref[layer][l] = v[l];
+            for (int i = l + 1; i < r; i++)
+                pref[layer][i] = op(pref[layer][i - 1], v[i]);
+            suf[layer][r - 1] = v[r - 1];
+            for (int i = r - 2; i >= l; i--)
+                suf[layer][i] = op(v[i], suf[layer][i + 1]);
+        }
+
+        // ... (build/query/update methods follow the same recursive pattern)
+    };
+    ```
+
+    **Contest use cases:** static or near-static arrays requiring O(1) queries for any associative function, situations where Sparse Table is insufficient (non-idempotent operation like sum), memory-constrained problems where segment tree overhead is too large.
+</Accordion>
+</AccordionGroup>
+
+---
+
+## Randomized Heap
+
+<AccordionGroup>
+<Accordion title="What problem it solves">
+    A randomized heap is a mergeable min-heap that supports all standard heap operations and, crucially, **merging two heaps in O(log n) expected time**. All operations reduce to a single `merge` primitive.
+
+    | Operation         | Time complexity (expected) |
+    |-------------------|---------------------------|
+    | Insert            | O(log n)                  |
+    | Find minimum      | O(1)                      |
+    | Extract minimum   | O(log n)                  |
+    | Merge two heaps   | O(log n)                  |
+    | Remove arbitrary  | O(log n)                  |
+</Accordion>
+
+<Accordion title="Implementation">
+    The data structure is a binary tree where each node satisfies the min-heap property. Merging randomly swaps children, keeping the expected path length to a leaf logarithmic.
+
+    ```cpp
+    struct Tree {
+        int value;
+        Tree *l = nullptr;
+        Tree *r = nullptr;
+    };
+
+    Tree* merge(Tree* t1, Tree* t2) {
+        if (!t1 || !t2)
+            return t1 ? t1 : t2;
+        if (t2->value < t1->value)
+            swap(t1, t2);
+        if (rand() & 1)
+            swap(t1->l, t1->r);
+        t1->l = merge(t1->l, t2);
+        return t1;
+    }
+
+    // Insert a value v into heap t
+    void insert(Tree* &t, int v) {
+        Tree* node = new Tree{v};
+        t = merge(t, node);
+    }
+
+    // Extract minimum from heap t
+    int extract_min(Tree* &t) {
+        int val = t->value;
+        Tree* tmp = t;
+        t = merge(t->l, t->r);
+        delete tmp;
+        return val;
+    }
+    ```
+
+    **Contest use cases:** priority queues that need efficient merging — e.g., Prim's MST on dense graphs, scheduling problems with mergeable job queues, offline Huffman coding, problems involving repeated heap merges (like merging heaps along a tree path).
+</Accordion>
+</AccordionGroup>

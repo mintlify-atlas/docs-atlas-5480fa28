@@ -1,0 +1,538 @@
+---
+title: "Combinatorics"
+description: "Core combinatorial algorithms and techniques for competitive programming: binomial coefficients, Catalan numbers, inclusion-exclusion, Burnside's lemma, stars and bars, generating combinations, and contest problems."
+keywords: ["combinatorics", "binomial coefficients", "catalan numbers", "inclusion exclusion", "burnside lemma", "stars and bars", "combinations", "competitive programming"]
+---
+
+Combinatorics covers counting, arrangement, and combination problems that appear frequently in competitive programming. This page collects the most important formulas, algorithms, and C++ implementations.
+
+<AccordionGroup>
+
+<Accordion title="Finding power of factorial divisor (Legendre's formula)">
+
+Given two numbers $n$ and $k$, find the largest integer $x$ such that $k^x$ divides $n!$.
+
+**Prime $k$:** Every $k$-th element of $n! = 1 \cdot 2 \cdot 3 \cdots n$ contributes at least one factor of $k$, every $k^2$-th element contributes an extra factor, and so on. Legendre's formula gives:
+
+$$\left\lfloor\frac{n}{k}\right\rfloor + \left\lfloor\frac{n}{k^2}\right\rfloor + \left\lfloor\frac{n}{k^3}\right\rfloor + \cdots$$
+
+The sum is finite (approximately $\log_k n$ non-zero terms), so the algorithm runs in $O(\log_k n)$.
+
+```cpp
+int fact_pow(int n, int k) {
+    int res = 0;
+    while (n) {
+        n /= k;
+        res += n;
+    }
+    return res;
+}
+```
+
+**Composite $k$:** Factor $k = k_1^{p_1} \cdots k_m^{p_m}$. For each prime $k_i$ compute $a_i$ using the above function. The answer is $\min_{i} \lfloor a_i / p_i \rfloor$.
+
+</Accordion>
+
+<Accordion title="Binomial coefficients">
+
+The binomial coefficient $\binom{n}{k}$ counts the number of ways to choose $k$ elements from $n$ without regard to order. It also gives the coefficients in the expansion $(a+b)^n$.
+
+**Analytic formula:**
+
+$$\binom{n}{k} = \frac{n!}{k!\,(n-k)!}$$
+
+**Recurrence (Pascal's triangle):**
+
+$$\binom{n}{k} = \binom{n-1}{k-1} + \binom{n-1}{k}$$
+
+**Key properties:**
+- Symmetry: $\binom{n}{k} = \binom{n}{n-k}$
+- Row sum: $\sum_{k=0}^{n} \binom{n}{k} = 2^n$
+- Sum of squares: $\sum_{k=0}^{n} \binom{n}{k}^2 = \binom{2n}{n}$
+
+### Straightforward computation
+
+```cpp
+int C(int n, int k) {
+    double res = 1;
+    for (int i = 1; i <= k; ++i)
+        res = res * (n - k + i) / i;
+    return (int)(res + 0.01);
+}
+```
+
+### Pascal's triangle — $O(n^2)$ table
+
+```cpp
+const int maxn = 1000; // set to your required maximum n
+int C[maxn + 1][maxn + 1];
+C[0][0] = 1;
+for (int n = 1; n <= maxn; ++n) {
+    C[n][0] = C[n][n] = 1;
+    for (int k = 1; k < n; ++k)
+        C[n][k] = C[n - 1][k - 1] + C[n - 1][k];
+}
+```
+
+### Modulo a large prime
+
+Precompute factorials in $O(\text{MAXN})$, then answer each query in $O(\log m)$ (or $O(1)$ with precomputed inverse factorials):
+
+```cpp
+factorial[0] = 1;
+for (int i = 1; i <= MAXN; i++) {
+    factorial[i] = factorial[i - 1] * i % m;
+}
+
+// O(log m) per query
+long long binomial_coefficient(int n, int k) {
+    return factorial[n] * inverse(factorial[k] * factorial[n - k] % m) % m;
+}
+
+// O(1) per query with precomputed inverse factorials
+long long binomial_coefficient(int n, int k) {
+    return factorial[n] * inverse_factorial[k] % m * inverse_factorial[n - k] % m;
+}
+```
+
+### Lucas's theorem (large $n$, small prime $m$)
+
+For prime $m$, Lucas's theorem reduces $\binom{n}{k} \bmod m$ to $\log_m n$ subproblems of the form $\binom{x_i}{y_i} \bmod m$ where $x_i, y_i < m$. Complexity: $O(m + \log_m n)$.
+
+### Modulo prime power and arbitrary modulus
+
+For $m = p^b$: factor out the highest power of $p$ from each factorial, compute the remaining part modulo $m$ (which is coprime to $m$), then combine. For arbitrary $m$: factor $m$ and apply the Chinese Remainder Theorem.
+
+</Accordion>
+
+<Accordion title="Catalan numbers">
+
+Catalan numbers $C_n$ count numerous recursively-defined structures. The first values are $1, 1, 2, 5, 14, 42, 132, 429, \ldots$
+
+**Applications — $C_n$ equals the number of:**
+- Balanced bracket sequences with $n$ pairs
+- Rooted full binary trees with $n+1$ leaves
+- Triangulations of a convex $(n+2)$-gon
+- Monotonic lattice paths from $(0,0)$ to $(n,n)$ that stay below the diagonal
+- Stack-sortable permutations of length $n$
+
+**Analytical formula:**
+
+$$C_n = \frac{1}{n+1}\binom{2n}{n}$$
+
+**Recurrence:**
+
+$$C_0 = C_1 = 1, \qquad C_n = \sum_{k=0}^{n-1} C_k\, C_{n-1-k} \quad (n \ge 2)$$
+
+### C++ implementation
+
+```cpp
+const int MOD = 1e9 + 7; // set to your required modulus
+const int MAX = 1000;    // set to your required maximum n
+int catalan[MAX];
+
+void init() {
+    catalan[0] = catalan[1] = 1;
+    for (int i = 2; i <= n; i++) {
+        catalan[i] = 0;
+        for (int j = 0; j < i; j++) {
+            catalan[i] += (catalan[j] * catalan[i - j - 1]) % MOD;
+            if (catalan[i] >= MOD) {
+                catalan[i] -= MOD;
+            }
+        }
+    }
+}
+```
+
+</Accordion>
+
+<Accordion title="Inclusion-exclusion principle">
+
+**Formula:**
+
+$$\left|\bigcup_{i=1}^n A_i\right| = \sum_{i}|A_i| - \sum_{i<j}|A_i \cap A_j| + \sum_{i<j<k}|A_i \cap A_j \cap A_k| - \cdots$$
+
+Compactly: $\displaystyle\left|\bigcup_{i=1}^n A_i\right| = \sum_{\emptyset \ne J \subseteq [n]} (-1)^{|J|-1}\left|\bigcap_{j\in J} A_j\right|$
+
+**Typical applications:**
+
+| Problem | Approach |
+|---------|----------|
+| Count integers in $[1,r]$ coprime to $n$ | Subtract multiples of each prime factor of $n$ |
+| Permutations without fixed points (derangements) | $n!\left(1 - \tfrac{1}{1!} + \tfrac{1}{2!} - \cdots \pm \tfrac{1}{n!}\right) \approx n!/e$ |
+| Integer solutions with upper bounds | Subtract solutions where any variable exceeds its bound |
+| Strings matching exactly $k$ patterns | Reverse sum over supersets |
+
+### Counting integers coprime to $n$ in $[1,r]$
+
+```cpp
+int solve(int n, int r) {
+    vector<int> p;
+    for (int i = 2; i * i <= n; ++i)
+        if (n % i == 0) {
+            p.push_back(i);
+            while (n % i == 0)
+                n /= i;
+        }
+    if (n > 1)
+        p.push_back(n);
+
+    int sum = 0;
+    for (int msk = 1; msk < (1 << p.size()); ++msk) {
+        int mult = 1, bits = 0;
+        for (int i = 0; i < (int)p.size(); ++i)
+            if (msk & (1 << i)) {
+                ++bits;
+                mult *= p[i];
+            }
+        int cur = r / mult;
+        if (bits % 2 == 1)
+            sum += cur;
+        else
+            sum -= cur;
+    }
+    return r - sum;
+}
+```
+
+Complexity: $O(\sqrt{n})$.
+
+### Counting harmonic triplets — sieve-based inclusion-exclusion
+
+```cpp expandable
+int n;
+bool good[MAXN];
+int deg[MAXN], cnt[MAXN];
+
+long long solve() {
+    memset(good, 1, sizeof good);
+    memset(deg, 0, sizeof deg);
+    memset(cnt, 0, sizeof cnt);
+
+    long long ans_bad = 0;
+    for (int i = 2; i <= n; ++i) {
+        if (good[i]) {
+            if (deg[i] == 0) deg[i] = 1;
+            for (int j = 1; i * j <= n; ++j) {
+                if (j > 1 && deg[i] == 1)
+                    if (j % i == 0)
+                        good[i * j] = false;
+                    else
+                        ++deg[i * j];
+                cnt[i * j] += (n / i) * (deg[i] % 2 == 1 ? +1 : -1);
+            }
+        }
+        ans_bad += (cnt[i] - 1) * 1ll * (n - 1 - cnt[i]);
+    }
+    return (n - 1) * 1ll * (n - 2) * (n - 3) / 6 - ans_bad / 2;
+}
+```
+
+Complexity: $O(n \log n)$.
+
+</Accordion>
+
+<Accordion title="Burnside's lemma and Pólya enumeration theorem">
+
+**Burnside's lemma** counts equivalence classes under a group of symmetries $G$. Let $I(\pi)$ be the number of representations fixed by permutation $\pi$. Then:
+
+$$|\text{Classes}| = \frac{1}{|G|} \sum_{\pi \in G} I(\pi)$$
+
+**Pólya enumeration theorem** (special case): if each element can take one of $k$ values and $C(\pi)$ denotes the number of cycles in $\pi$, then:
+
+$$|\text{Classes}| = \frac{1}{|G|} \sum_{\pi \in G} k^{C(\pi)}$$
+
+**Example — counting necklaces** with $n$ beads and $k$ colors (cyclic rotations only):
+
+$$\frac{1}{n}\sum_{i=1}^{n} k^{\gcd(i,n)} = \frac{1}{n}\sum_{d \mid n} \phi\!\left(\frac{n}{d}\right) k^d$$
+
+### Coloring a torus — full implementation
+
+```cpp expandable
+using Permutation = vector<int>;
+
+void operator*=(Permutation& p, Permutation const& q) {
+    Permutation copy = p;
+    for (int i = 0; i < (int)p.size(); i++)
+        p[i] = copy[q[i]];
+}
+
+int count_cycles(Permutation p) {
+    int cnt = 0;
+    for (int i = 0; i < (int)p.size(); i++) {
+        if (p[i] != -1) {
+            cnt++;
+            for (int j = i; p[j] != -1;) {
+                int next = p[j];
+                p[j] = -1;
+                j = next;
+            }
+        }
+    }
+    return cnt;
+}
+
+int solve(int n, int m) {
+    Permutation p(n * m), p1(n * m), p2(n * m), p3(n * m);
+    for (int i = 0; i < n * m; i++) {
+        p[i] = i;
+        p1[i] = (i % n + 1) % n + i / n * n;
+        p2[i] = (i / n + 1) % m * n + i % n;
+        p3[i] = (m - 1 - i / n) * n + (n - 1 - i % n);
+    }
+
+    set<Permutation> s;
+    for (int i1 = 0; i1 < n; i1++) {
+        for (int i2 = 0; i2 < m; i2++) {
+            for (int i3 = 0; i3 < 2; i3++) {
+                s.insert(p);
+                p *= p3;
+            }
+            p *= p2;
+        }
+        p *= p1;
+    }
+
+    int sum = 0;
+    for (Permutation const& p : s) {
+        sum += 1 << count_cycles(p);
+    }
+    return sum / s.size();
+}
+```
+
+</Accordion>
+
+<Accordion title="Stars and bars">
+
+**Theorem:** The number of ways to place $n$ identical objects into $k$ labeled boxes is:
+
+$$\binom{n + k - 1}{n}$$
+
+**Proof sketch:** Represent the arrangement as $n$ stars and $k-1$ bars. Any permutation of these $n + k - 1$ symbols corresponds to a unique placement.
+
+### Variants
+
+| Constraint | Formula |
+|-----------|---------|
+| $x_1 + \cdots + x_k = n$, each $x_i \ge 0$ | $\binom{n+k-1}{n}$ |
+| $x_1 + \cdots + x_k = n$, each $x_i \ge 1$ | $\binom{n-1}{k-1}$ |
+| $x_1 + \cdots + x_k = n$, each $x_i \ge a_i$ | substitute $x_i' = x_i - a_i$, reduces to non-negative case |
+| Upper-bound constraints | Apply inclusion-exclusion on top of the base formula |
+
+**Example:** Number of solutions to $x_1 + x_2 + x_3 + x_4 + x_5 + x_6 = 20$ with $0 \le x_i \le 8$:
+
+$$\binom{25}{5} - \binom{6}{1}\binom{16}{5} + \binom{6}{2}\binom{7}{5}$$
+
+</Accordion>
+
+<Accordion title="Generating all K-combinations">
+
+Given $N$ and $K$, generate all size-$K$ subsets of $\{1, \ldots, N\}$.
+
+### Lexicographic order — next combination
+
+Find the rightmost element that has not yet reached its maximum, increment it, and reset all later elements to their minimum values.
+
+```cpp
+bool next_combination(vector<int>& a, int n) {
+    int k = (int)a.size();
+    for (int i = k - 1; i >= 0; i--) {
+        if (a[i] < n - k + i + 1) {
+            a[i]++;
+            for (int j = i + 1; j < k; j++)
+                a[j] = a[j - 1] + 1;
+            return true;
+        }
+    }
+    return false;
+}
+```
+
+### Gray-code order — adjacent combinations differ by one element
+
+Use Gray codes and filter to masks with exactly $K$ bits set. Any two neighboring masks in the resulting sequence differ by exactly two bits (one element added, one removed).
+
+**Naive implementation** — generates all $2^n$ subsets and filters:
+
+```cpp
+int gray_code(int n) {
+    return n ^ (n >> 1);
+}
+
+int count_bits(int n) {
+    int res = 0;
+    for (; n; n >>= 1)
+        res += n & 1;
+    return res;
+}
+
+void all_combinations(int n, int k) {
+    for (int i = 0; i < (1 << n); i++) {
+        int cur = gray_code(i);
+        if (count_bits(cur) == k) {
+            for (int j = 0; j < n; j++) {
+                if (cur & (1 << j))
+                    cout << j + 1;
+            }
+            cout << "\n";
+        }
+    }
+}
+```
+
+**Fast recursive implementation** — only visits valid combinations, $O\!\left(N\cdot\binom{N}{K}\right)$:
+
+```cpp
+vector<int> ans;
+
+void gen(int n, int k, int idx, bool rev) {
+    if (k > n || k < 0)
+        return;
+    if (!n) {
+        for (int i = 0; i < idx; ++i)
+            if (ans[i])
+                cout << i + 1;
+        cout << "\n";
+        return;
+    }
+    ans[idx] = rev;
+    gen(n - 1, k - rev, idx + 1, false);
+    ans[idx] = !rev;
+    gen(n - 1, k - !rev, idx + 1, true);
+}
+
+void all_combinations(int n, int k) {
+    ans.resize(n);
+    gen(n, k, 0, false);
+}
+```
+
+</Accordion>
+
+<Accordion title="Bishops on a chessboard">
+
+**Problem:** Count the number of ways to place $K$ bishops on an $N \times N$ chessboard so that no two bishops attack each other.
+
+**Key insight:** Bishops on black diagonals never attack bishops on white diagonals, so the two colors can be handled independently. Number the diagonals $1, \ldots, 2N-1$ (odd indices = black, even = white) in order of increasing length.
+
+Let `D[i][j]` = number of ways to place `j` bishops on diagonals up to index `i` (same color as `i`).
+
+Recurrence:
+- `D[i][j] = D[i-2][j]` (skip diagonal `i`)
+- `+ D[i-2][j-1] * (squares(i) - j + 1)` (place one bishop on diagonal `i`)
+
+```cpp
+int squares(int i) {
+    if (i & 1)
+        return i / 4 * 2 + 1;
+    else
+        return (i - 1) / 4 * 2 + 2;
+}
+
+int bishop_placements(int N, int K) {
+    if (K > 2 * N - 1)
+        return 0;
+
+    vector<vector<int>> D(N * 2, vector<int>(K + 1));
+    for (int i = 0; i < N * 2; ++i)
+        D[i][0] = 1;
+    D[1][1] = 1;
+    for (int i = 2; i < N * 2; ++i)
+        for (int j = 1; j <= K; ++j)
+            D[i][j] = D[i - 2][j] + D[i - 2][j - 1] * (squares(i) - j + 1);
+
+    int ans = 0;
+    for (int i = 0; i <= K; ++i)
+        ans += D[N * 2 - 1][i] * D[N * 2 - 2][K - i];
+    return ans;
+}
+```
+
+</Accordion>
+
+<Accordion title="Balanced bracket sequences">
+
+A **balanced bracket sequence** of length $2n$ is one where every prefix has at least as many opening brackets as closing ones, and the total counts are equal.
+
+**Count of balanced sequences** with $n$ pairs (one bracket type) = $C_n = \frac{1}{n+1}\binom{2n}{n}$ (the $n$-th Catalan number).
+
+With $k$ bracket types: $\frac{1}{n+1}\binom{2n}{n} k^n$.
+
+### Finding the lexicographically next balanced sequence
+
+```cpp
+bool next_balanced_sequence(string& s) {
+    int n = s.size();
+    int depth = 0;
+    for (int i = n - 1; i >= 0; i--) {
+        if (s[i] == '(')
+            depth--;
+        else
+            depth++;
+
+        if (s[i] == '(' && depth > 0) {
+            depth--;
+            int open = (n - i - 1 - depth) / 2;
+            int close = n - i - 1 - open;
+            string next = s.substr(0, i) + ')' + string(open, '(') + string(close, ')');
+            s.swap(next);
+            return true;
+        }
+    }
+    return false;
+}
+```
+
+### Finding the $k$-th balanced sequence
+
+Precompute `d[i][j]` = number of semi-balanced sequences of length `i` with balance `j`, then greedily construct the answer:
+
+```cpp expandable
+string kth_balanced(int n, int k) {
+    vector<vector<int>> d(2 * n + 1, vector<int>(n + 1, 0));
+    d[0][0] = 1;
+    for (int i = 1; i <= 2 * n; i++) {
+        d[i][0] = d[i - 1][1];
+        for (int j = 1; j < n; j++)
+            d[i][j] = d[i - 1][j - 1] + d[i - 1][j + 1];
+        d[i][n] = d[i - 1][n - 1];
+    }
+
+    string ans;
+    int depth = 0;
+    for (int i = 0; i < 2 * n; i++) {
+        if (depth + 1 <= n && d[2 * n - i - 1][depth + 1] >= k) {
+            ans += '(';
+            depth++;
+        } else {
+            ans += ')';
+            if (depth + 1 <= n)
+                k -= d[2 * n - i - 1][depth + 1];
+            depth--;
+        }
+    }
+    return ans;
+}
+```
+
+</Accordion>
+
+<Accordion title="Counting labeled graphs">
+
+**All labeled graphs** on $n$ vertices (edges undirected, no loops or multi-edges): there are $\binom{n}{2} = \frac{n(n-1)}{2}$ possible edges, each independently present or absent, so:
+
+$$G_n = 2^{\,n(n-1)/2}$$
+
+**Connected labeled graphs:** Let $C_n$ be the count. Count disconnected graphs by rooting and summing over the size $k$ of the root's component:
+
+$$C_n = G_n - \frac{1}{n}\sum_{k=1}^{n-1} k\binom{n}{k} C_k\, G_{n-k}$$
+
+**Labeled graphs with exactly $k$ connected components:** Use DP $D[i][j]$ = number of labeled graphs on $i$ vertices with $j$ components. Fix the component containing vertex $n$ (size $s$, chosen in $\binom{n-1}{s-1}$ ways, connected in $C_s$ ways):
+
+$$D[n][k] = \sum_{s=1}^{n}\binom{n-1}{s-1} C_s\, D[n-s][k-1]$$
+
+</Accordion>
+
+</AccordionGroup>

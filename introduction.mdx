@@ -1,0 +1,72 @@
+---
+title: "Introduction"
+description: "CP-Algorithms is a free competitive programming reference with 100+ articles on algorithms and data structures, translated and expanded from the original e-maxx.ru resource."
+---
+
+CP-Algorithms is a free, volunteer-run reference for competitive programmers. It originated as a translation of [e-maxx.ru/algo](https://e-maxx.ru/algo) — a widely respected Russian-language resource covering algorithms and data structures used in competitive programming — and has since been significantly expanded with new original articles and improvements contributed by the community.
+
+The site is ad-free and published at [cp-algorithms.com](https://cp-algorithms.com). All content is licensed under [CC-BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), meaning you are free to share and adapt the material as long as you give appropriate credit and distribute your contributions under the same license.
+
+## Topic areas
+
+<CardGroup cols={2}>
+  <Card title="Algebra & Number Theory" icon="calculator" href="/algebra/fundamentals">
+    Binary exponentiation, GCD, modular arithmetic, Chinese Remainder Theorem, FFT, primes, and discrete logarithms
+  </Card>
+  <Card title="Graph Algorithms" icon="diagram-project" href="/graph/traversal">
+    BFS, DFS, shortest paths (Dijkstra, Bellman-Ford, Floyd-Warshall), spanning trees, flows, matchings, and decompositions
+  </Card>
+  <Card title="Data Structures" icon="database" href="/data-structures/overview">
+    Segment trees, Fenwick trees, Disjoint Set Union, treaps, sparse tables, and sqrt decomposition
+  </Card>
+  <Card title="String Processing" icon="font" href="/string/fundamentals">
+    KMP, Z-function, suffix arrays, suffix automaton, Aho-Corasick, and Manacher's algorithm
+  </Card>
+  <Card title="Dynamic Programming" icon="arrows-split-up-and-left" href="/dynamic-programming/introduction">
+    DP foundations, knapsack, longest increasing subsequence, divide-and-conquer DP, and Knuth's optimization
+  </Card>
+  <Card title="Geometry" icon="shapes" href="/geometry/elementary">
+    Convex hull, polygon area, circle intersections, Delaunay triangulation, sweep-line algorithms, and planar graphs
+  </Card>
+  <Card title="Combinatorics" icon="infinity" href="/combinatorics/fundamentals">
+    Binomial coefficients, inclusion-exclusion, Burnside's lemma, Catalan numbers, and stars and bars
+  </Card>
+  <Card title="Numerical Methods" icon="wave-sine" href="/num-methods/search-integration">
+    Binary search, ternary search, Newton's method, Simpson's integration, and simulated annealing
+  </Card>
+</CardGroup>
+
+## How the articles are structured
+
+Each article follows a consistent format regardless of topic:
+
+<Steps>
+  <Step title="Problem statement">
+    A clear description of what the algorithm solves, including the inputs, outputs, and relevant constraints.
+  </Step>
+  <Step title="Algorithm explanation">
+    Step-by-step derivation with mathematical proofs, invariants, and time and space complexity analysis.
+  </Step>
+  <Step title="C++ implementation">
+    A clean, contest-ready C++ implementation. Named snippets are extracted and automatically tested via GitHub Actions.
+  </Step>
+  <Step title="Practice problems">
+    Curated problems from Codeforces, SPOJ, and other online judges, arranged roughly by difficulty.
+  </Step>
+</Steps>
+
+## Project history
+
+The project began as an effort to translate the Russian resource e-maxx.ru into English, making its content accessible to the broader competitive programming community. Over time the scope expanded: articles were improved with clearer proofs, updated implementations, and additional topics not present in the original. As of writing, the translation is approximately 85% complete, with the remaining articles either partially translated or original contributions.
+
+The site switched to [MkDocs](https://www.mkdocs.org/) with the [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/) theme in January 2022, bringing dark mode, better search, and more stable math rendering via MathJax. The repository is hosted at [github.com/cp-algorithms/cp-algorithms](https://github.com/cp-algorithms/cp-algorithms).
+
+## License and attribution
+
+All articles are published under the [Creative Commons Attribution-ShareAlike 4.0 International (CC-BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/) license. You may use, share, and adapt any article provided you credit the source and release derivatives under the same terms.
+
+The site is entirely volunteer-run. There are no advertisements. If you find CP-Algorithms useful, consider [sponsoring the project](https://github.com/sponsors/cp-algorithms) to support ongoing development and bounties for new articles.
+
+<Note>
+  CP-Algorithms welcomes contributions of all sizes — from fixing a typo to writing a new article. See [How to Contribute](/contributing) for the full workflow and article syntax guidelines.
+</Note>

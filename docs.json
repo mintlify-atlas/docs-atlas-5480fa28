@@ -1,122 +1,101 @@
 {
   "$schema": "https://mintlify.com/docs.json",
-  "theme": "mint",
-  "name": "Mint Starter Kit",
+  "name": "CP-Algorithms",
+  "theme": "maple",
   "colors": {
-    "primary": "#16A34A",
-    "light": "#07C983",
-    "dark": "#15803D"
+    "primary": "#47453b",
+    "light": "#cbc4c4",
+    "dark": "#989888"
   },
-  "favicon": "/favicon.svg",
-  "navigation": {
-    "tabs": [
-      {
-        "tab": "Guides",
-        "groups": [
-          {
-            "group": "Getting started",
-            "pages": [
-              "index",
-              "quickstart",
-              "development"
-            ]
-          },
-          {
-            "group": "Customization",
-            "pages": [
-              "essentials/settings",
-              "essentials/navigation"
-            ]
-          },
-          {
-            "group": "Writing content",
-            "pages": [
-              "essentials/markdown",
-              "essentials/code",
-              "essentials/images",
-              "essentials/reusable-snippets"
-            ]
-          },
-          {
-            "group": "AI tools",
-            "pages": [
-              "ai-tools/cursor",
-              "ai-tools/claude-code",
-              "ai-tools/windsurf"
-            ]
-          }
-        ]
-      },
-      {
-        "tab": "API reference",
-        "groups": [
-          {
-            "group": "API documentation",
-            "pages": [
-              "api-reference/introduction"
-            ]
-          },
-          {
-            "group": "Endpoint examples",
-            "pages": [
-              "api-reference/endpoint/get",
-              "api-reference/endpoint/create",
-              "api-reference/endpoint/delete",
-              "api-reference/endpoint/webhook"
-            ]
-          }
-        ]
-      }
-    ],
-    "global": {
-      "anchors": [
-        {
-          "anchor": "Documentation",
-          "href": "https://mintlify.com/docs",
-          "icon": "book-open-cover"
-        },
-        {
-          "anchor": "Blog",
-          "href": "https://mintlify.com/blog",
-          "icon": "newspaper"
-        }
-      ]
-    }
-  },
-  "logo": {
-    "light": "/logo/light.svg",
-    "dark": "/logo/dark.svg"
-  },
+  "favicon": "https://media.brand.dev/440d4f35-5f05-4e63-876c-ea3608d00cd9.jpg",
   "navbar": {
-    "links": [
-      {
-        "label": "Support",
-        "href": "mailto:hi@mintlify.com"
-      }
-    ],
     "primary": {
-      "type": "button",
-      "label": "Dashboard",
-      "href": "https://dashboard.mintlify.com"
+      "type": "github",
+      "href": "https://github.com/cp-algorithms/cp-algorithms"
     }
-  },
-  "contextual": {
-    "options": [
-     "copy",
-     "view",
-     "chatgpt",
-     "claude",
-     "perplexity",
-     "mcp",
-     "cursor",
-     "vscode"
-   ]
   },
   "footer": {
     "socials": {
-      "x": "https://x.com/mintlify",
-      "github": "https://github.com/mintlify",
-      "linkedin": "https://linkedin.com/company/mintlify"
+      "github": "https://github.com/cp-algorithms/cp-algorithms"
     }
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Algorithms",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "contributing"
+            ]
+          },
+          {
+            "group": "Algebra & Number Theory",
+            "pages": [
+              "algebra/fundamentals",
+              "algebra/prime-numbers",
+              "algebra/modular-arithmetic",
+              "algebra/miscellaneous"
+            ]
+          },
+          {
+            "group": "Data Structures",
+            "pages": [
+              "data-structures/overview",
+              "data-structures/trees",
+              "data-structures/advanced"
+            ]
+          },
+          {
+            "group": "Graph Algorithms",
+            "pages": [
+              "graph/traversal",
+              "graph/shortest-paths",
+              "graph/spanning-trees",
+              "graph/flows-matchings",
+              "graph/advanced"
+            ]
+          },
+          {
+            "group": "String Processing",
+            "pages": [
+              "string/fundamentals",
+              "string/advanced"
+            ]
+          },
+          {
+            "group": "Dynamic Programming",
+            "pages": [
+              "dynamic-programming/introduction",
+              "dynamic-programming/optimizations"
+            ]
+          },
+          {
+            "group": "Combinatorics & Linear Algebra",
+            "pages": [
+              "combinatorics/fundamentals",
+              "linear-algebra/matrices"
+            ]
+          },
+          {
+            "group": "Geometry",
+            "pages": [
+              "geometry/elementary",
+              "geometry/polygons-convex-hull",
+              "geometry/advanced"
+            ]
+          },
+          {
+            "group": "Numerical Methods & Other Topics",
+            "pages": [
+              "num-methods/search-integration",
+              "miscellaneous/sequences-game-theory"
+            ]
+          }
+        ]
+      }
+    ]
   }
 }

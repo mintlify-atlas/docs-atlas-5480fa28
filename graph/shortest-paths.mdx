@@ -1,0 +1,333 @@
+---
+title: Shortest Paths
+description: Algorithms for computing shortest paths including Dijkstra (dense and sparse), Bellman-Ford, 0-1 BFS, and Floyd-Warshall for all pairs.
+---
+
+Shortest path algorithms are among the most frequently used tools in competitive programming. The right choice depends on whether edges have non-negative weights, whether negative weights or cycles exist, and whether you need single-source or all-pairs answers.
+
+| Algorithm | Graph type | Complexity |
+|---|---|---|
+| Dijkstra (dense) | Non-negative weights | O(n² + m) |
+| Dijkstra (sparse, priority queue) | Non-negative weights | O(m log n) |
+| Bellman-Ford | Any weights, negative cycle detection | O(nm) |
+| 0-1 BFS | Edge weights 0 or 1 | O(n + m) |
+| Floyd-Warshall | All-pairs, any weights | O(n³) |
+
+<AccordionGroup>
+
+<Accordion title="Dijkstra — Dense Graphs (O(n²))">
+
+**Problem solved:** Single-source shortest paths in a weighted directed or undirected graph with non-negative edge weights.
+
+**Key idea:** Maintain a distance array `d[]` initialized to infinity (except `d[s] = 0`) and a boolean array `u[]` of finalized vertices. At each of `n` iterations, pick the unfinalized vertex with the smallest current distance, finalize it, and relax all its outgoing edges. Correct because once a vertex is finalized its distance cannot decrease (all weights are non-negative).
+
+**Time complexity:** O(n² + m) — optimal for dense graphs where m ≈ n²
+
+**Contest use cases:**
+- Dense graphs (adjacency matrix representation)
+- When n is small (≤ 5000) and m is large
+
+```cpp expandable
+const int INF = 1000000000;
+vector<vector<pair<int, int>>> adj;
+
+void dijkstra(int s, vector<int>& d, vector<int>& p) {
+    int n = adj.size();
+    d.assign(n, INF);
+    p.assign(n, -1);
+    vector<bool> u(n, false);
+
+    d[s] = 0;
+    for (int i = 0; i < n; i++) {
+        int v = -1;
+        for (int j = 0; j < n; j++) {
+            if (!u[j] && (v == -1 || d[j] < d[v]))
+                v = j;
+        }
+
+        if (d[v] == INF)
+            break;
+
+        u[v] = true;
+        for (auto edge : adj[v]) {
+            int to = edge.first;
+            int len = edge.second;
+
+            if (d[v] + len < d[to]) {
+                d[to] = d[v] + len;
+                p[to] = v;
+            }
+        }
+    }
+}
+```
+
+Path reconstruction:
+
+```cpp
+vector<int> restore_path(int s, int t, vector<int> const& p) {
+    vector<int> path;
+
+    for (int v = t; v != s; v = p[v])
+        path.push_back(v);
+    path.push_back(s);
+
+    reverse(path.begin(), path.end());
+    return path;
+}
+```
+
+</Accordion>
+
+<Accordion title="Dijkstra — Sparse Graphs (O(m log n))">
+
+**Problem solved:** Single-source shortest paths with non-negative weights on sparse graphs (m ≪ n²).
+
+**Key idea:** Replace the linear scan for the minimum-distance vertex with a `priority_queue` (min-heap). Each relaxation pushes a new `(distance, vertex)` pair. Stale pairs (where the stored distance no longer equals `d[vertex]`) are discarded on extraction with a simple check. This brings the overall complexity to O(m log n).
+
+**Time complexity:** O(m log n)
+
+**Contest use cases:**
+- Sparse graphs, road networks, grids
+- Most standard contest shortest-path problems
+
+```cpp expandable
+const int INF = 1000000000;
+vector<vector<pair<int, int>>> adj;
+
+void dijkstra(int s, vector<int>& d, vector<int>& p) {
+    int n = adj.size();
+    d.assign(n, INF);
+    p.assign(n, -1);
+
+    d[s] = 0;
+    using pii = pair<int, int>;
+    priority_queue<pii, vector<pii>, greater<pii>> q;
+    q.push({0, s});
+    while (!q.empty()) {
+        int v = q.top().second;
+        int d_v = q.top().first;
+        q.pop();
+        if (d_v != d[v])
+            continue;
+
+        for (auto edge : adj[v]) {
+            int to = edge.first;
+            int len = edge.second;
+
+            if (d[v] + len < d[to]) {
+                d[to] = d[v] + len;
+                p[to] = v;
+                q.push({d[to], to});
+            }
+        }
+    }
+}
+```
+
+<Tip>The `priority_queue` version is generally faster in practice than the `set`-based version because heaps have smaller constants, even though both are O(m log n).</Tip>
+
+</Accordion>
+
+<Accordion title="Bellman-Ford and SPFA">
+
+**Problem solved:** Single-source shortest paths in graphs that may have negative edge weights. Also detects and reports negative weight cycles reachable from the source.
+
+**Key idea:** Relax all m edges repeatedly for n-1 phases. By induction, after the k-th phase, all shortest paths using at most k edges are correct. If a relaxation still occurs in the n-th phase, a negative cycle exists. The SPFA (Shortest Path Faster Algorithm) variant uses a queue to only relax vertices whose distance improved, dramatically speeding up average-case performance.
+
+**Time complexity:** O(nm) worst case; SPFA averages much better in practice
+
+**Contest use cases:**
+- Graphs with negative edge weights
+- Negative cycle detection
+- Difference constraints (system of linear inequalities)
+
+Basic Bellman-Ford:
+
+```cpp
+struct Edge {
+    int a, b, cost;
+};
+
+int n, m, v;
+vector<Edge> edges;
+const int INF = 1000000000;
+
+void solve()
+{
+    vector<int> d(n, INF);
+    d[v] = 0;
+    for (int i = 0; i < n - 1; ++i)
+        for (Edge e : edges)
+            if (d[e.a] < INF)
+                d[e.b] = min(d[e.b], d[e.a] + e.cost);
+    // display d, for example, on the screen
+}
+```
+
+Negative cycle detection (run n phases; if any relaxation occurs in the n-th, a cycle exists):
+
+```cpp expandable
+void solve()
+{
+    vector<int> d(n, INF);
+    d[v] = 0;
+    vector<int> p(n, -1);
+    int x;
+    for (int i = 0; i < n; ++i) {
+        x = -1;
+        for (Edge e : edges)
+            if (d[e.a] < INF)
+                if (d[e.b] > d[e.a] + e.cost) {
+                    d[e.b] = max(-INF, d[e.a] + e.cost);
+                    p[e.b] = e.a;
+                    x = e.b;
+                }
+    }
+
+    if (x == -1)
+        cout << "No negative cycle from " << v;
+    else {
+        int y = x;
+        for (int i = 0; i < n; ++i)
+            y = p[y];
+
+        vector<int> path;
+        for (int cur = y;; cur = p[cur]) {
+            path.push_back(cur);
+            if (cur == y && path.size() > 1)
+                break;
+        }
+        reverse(path.begin(), path.end());
+
+        cout << "Negative cycle: ";
+        for (int u : path)
+            cout << u << ' ';
+    }
+}
+```
+
+SPFA (queue-based, returns false if negative cycle detected):
+
+```cpp expandable
+const int INF = 1000000000;
+vector<vector<pair<int, int>>> adj;
+
+bool spfa(int s, vector<int>& d) {
+    int n = adj.size();
+    d.assign(n, INF);
+    vector<int> cnt(n, 0);
+    vector<bool> inqueue(n, false);
+    queue<int> q;
+
+    d[s] = 0;
+    q.push(s);
+    inqueue[s] = true;
+    while (!q.empty()) {
+        int v = q.front();
+        q.pop();
+        inqueue[v] = false;
+
+        for (auto edge : adj[v]) {
+            int to = edge.first;
+            int len = edge.second;
+
+            if (d[v] + len < d[to]) {
+                d[to] = d[v] + len;
+                if (!inqueue[to]) {
+                    q.push(to);
+                    inqueue[to] = true;
+                    cnt[to]++;
+                    if (cnt[to] > n)
+                        return false;  // negative cycle
+                }
+            }
+        }
+    }
+    return true;
+}
+```
+
+</Accordion>
+
+<Accordion title="0-1 BFS">
+
+**Problem solved:** Single-source shortest paths in a graph where every edge has weight 0 or 1, in O(n + m) time.
+
+**Key idea:** In a standard BFS all edges have equal weight, so a queue maintains sorted order automatically. When edges have weight 0 or 1, distances differ by at most 1 at any point. A **deque** replaces the queue: weight-0 edges push to the front (same distance level), weight-1 edges push to the back (next level). This preserves sorted order without a heap.
+
+**Time complexity:** O(n + m)
+
+**Contest use cases:**
+- Grid problems with free or paid moves
+- Graphs where switching direction or state has binary cost
+- Faster alternative to Dijkstra when weights are 0/1
+
+```cpp
+vector<int> d(n, INF);
+d[s] = 0;
+deque<int> q;
+q.push_front(s);
+while (!q.empty()) {
+    int v = q.front();
+    q.pop_front();
+    for (auto edge : adj[v]) {
+        int u = edge.first;
+        int w = edge.second;
+        if (d[v] + w < d[u]) {
+            d[u] = d[v] + w;
+            if (w == 1)
+                q.push_back(u);
+            else
+                q.push_front(u);
+        }
+    }
+}
+```
+
+<Tip>Dial's algorithm generalizes this to edge weights up to k, using k+1 cyclic buckets instead of a deque.</Tip>
+
+</Accordion>
+
+<Accordion title="Floyd-Warshall (All-Pairs Shortest Paths)">
+
+**Problem solved:** Compute shortest paths between every pair of vertices in a weighted graph that may have negative edges (but no negative cycles).
+
+**Key idea:** Dynamic programming over intermediate vertices. `d[i][j]` is the shortest path from `i` to `j` using only vertices `{0, …, k-1}` as intermediate nodes. At phase `k`, update: `d[i][j] = min(d[i][j], d[i][k] + d[k][j])`. After n phases, all-pairs shortest paths are complete.
+
+**Time complexity:** O(n³) — practical only for small n (≤ 500 in most contests)
+
+**Contest use cases:**
+- Small graphs where all-pairs distances are needed
+- Transitive closure
+- Detecting negative cycles (check if any `d[i][i] < 0` after running)
+- Minimax path problems
+
+```cpp
+for (int k = 0; k < n; ++k) {
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            d[i][j] = min(d[i][j], d[i][k] + d[k][j]);
+        }
+    }
+}
+```
+
+For graphs with negative edges, guard against phantom paths through uninitialized infinities:
+
+```cpp
+for (int k = 0; k < n; ++k) {
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            if (d[i][k] < INF && d[k][j] < INF)
+                d[i][j] = min(d[i][j], d[i][k] + d[k][j]);
+        }
+    }
+}
+```
+
+<Warning>Initialize `d[i][i] = 0` for all `i` before running. After the algorithm, if `d[v][v] < 0` for any vertex `v`, the graph contains a negative cycle.</Warning>
+
+</Accordion>
+
+</AccordionGroup>

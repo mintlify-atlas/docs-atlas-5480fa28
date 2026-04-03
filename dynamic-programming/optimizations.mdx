@@ -1,0 +1,195 @@
+---
+title: "DP Optimizations"
+description: "Speed up DP from O(n³) or O(n²) using Divide and Conquer DP (monotone optimal split) and Knuth's Optimization (quadrangle inequality on interval DP), with formal conditions and C++ templates."
+---
+
+Two structural properties of cost functions let you reduce an expensive DP by a linear factor:
+
+- **Divide and Conquer DP** — the optimal split point $opt(i, j)$ is monotonically non-decreasing in $j$, reducing $O(mn^2)$ to $O(mn \log n)$.
+- **Knuth's Optimization** — the same monotonicity holds in both directions simultaneously ($opt(i,j-1) \leq opt(i,j) \leq opt(i+1,j)$), reducing $O(n^3)$ interval DP to $O(n^2)$.
+
+Both optimizations are powerful but require proving a condition on the cost function before applying them. Applying one without verifying the condition will silently produce wrong answers.
+
+---
+
+## Divide and Conquer DP
+
+### Problem it addresses
+
+A DP of the form
+
+$$dp(i, j) = \min_{0 \leq k \leq j} \bigl\{ dp(i-1, k-1) + C(k, j) \bigr\}$$
+
+with $0 \leq i < m$ and $0 \leq j < n$ has $mn$ states and $n$ transitions each, giving $O(mn^2)$ total. When $C$ evaluates in $O(1)$, this is often the bottleneck.
+
+### Key insight
+
+Let $opt(i, j)$ denote the value of $k$ that achieves the minimum. If $C$ satisfies the **quadrangle inequality**
+
+$$C(a, c) + C(b, d) \leq C(a, d) + C(b, c) \quad \text{for all } a \leq b \leq c \leq d$$
+
+then $opt$ is **monotone**:
+
+$$opt(i, j) \leq opt(i, j+1) \quad \text{for all } i, j$$
+
+Because the optimal split for column $j$ never exceeds the optimal split for column $j+1$, you can compute each row $i$ of the DP with divide and conquer: find $opt(i, n/2)$, then recurse on the left half knowing $opt \leq opt(i, n/2)$, and on the right half knowing $opt \geq opt(i, n/2)$.
+
+### Complexity
+
+There are $O(\log n)$ recursion levels. At each level the total search range across all subproblems sums to $O(n)$, so each row costs $O(n \log n)$. Over $m$ rows: **$O(mn \log n)$** total.
+
+<Note>
+Divide and Conquer DP and the Convex Hull Trick (CHT) are complementary. Many problems solvable by one can also be solved by the other. If the transition fits the CHT slope form, CHT is usually simpler to implement.
+</Note>
+
+### Formal condition
+
+The optimization applies when you can prove either:
+1. The cost function $C$ satisfies the quadrangle inequality (sufficient condition), **or**
+2. You directly prove that $opt(i,j) \leq opt(i,j+1)$ by problem-specific reasoning.
+
+### Implementation
+
+```cpp expandable
+int m, n;
+vector<long long> dp_before, dp_cur;
+
+long long C(int i, int j);
+
+// Computes dp_cur[l..r] given that opt(i, mid) lies in [optl, optr].
+void compute(int l, int r, int optl, int optr) {
+    if (l > r)
+        return;
+
+    int mid = (l + r) >> 1;
+    pair<long long, int> best = {LLONG_MAX, -1};
+
+    for (int k = optl; k <= min(mid, optr); k++) {
+        best = min(best, {(k ? dp_before[k - 1] : 0) + C(k, mid), k});
+    }
+
+    dp_cur[mid] = best.first;
+    int opt = best.second;
+
+    compute(l, mid - 1, optl, opt);
+    compute(mid + 1, r, opt, optr);
+}
+
+long long solve() {
+    dp_before.assign(n, 0);
+    dp_cur.assign(n, 0);
+
+    for (int i = 0; i < n; i++)
+        dp_before[i] = C(0, i);
+
+    for (int i = 1; i < m; i++) {
+        compute(0, n - 1, 0, n - 1);
+        dp_before = dp_cur;
+    }
+
+    return dp_before[n - 1];
+}
+```
+
+Call `compute(0, n-1, 0, n-1)` to fill one row. The function uses `dp_before` (the previous row) and writes into `dp_cur`.
+
+### When to apply in contests
+
+- The transition is $dp(i,j) = \min_k \{ dp(i-1, k-1) + C(k, j) \}$ with a separable cost.
+- The constraint sizes suggest $O(mn^2)$ is too slow but $O(mn \log n)$ fits.
+- You can verify (or prove) the quadrangle inequality on $C$ — common when $C(i,j)$ is a subarray sum, a frequency-based cost, or similar aggregate.
+- Partition-into-$m$-groups problems (minimize the total cost of splitting an array into $m$ contiguous segments) are a canonical family.
+
+---
+
+## Knuth's optimization
+
+### Problem it addresses
+
+Interval DP with the transition
+
+$$dp(i, j) = \min_{i \leq k < j} \bigl[ dp(i, k) + dp(k+1, j) + C(i, j) \bigr]$$
+
+runs in $O(n^3)$ naively because there are $O(n^2)$ intervals and $O(n)$ split points each. Knuth's optimization brings this to **$O(n^2)$**.
+
+### Key insight
+
+Define $opt(i,j)$ as the $k$ that minimizes the expression. The optimization requires:
+
+$$opt(i, j-1) \leq opt(i, j) \leq opt(i+1, j)$$
+
+This "sandwiching" means $opt(i,j)$ is bounded on the left by $opt(i,j-1)$ and on the right by $opt(i+1,j)$. If these bounds are known, the inner loop for $(i,j)$ runs over at most $opt(i+1,j) - opt(i,j-1) + 1$ values instead of $j - i$.
+
+Summing across all $(i,j)$ pairs, the telescoping cancellation yields $O(n^2)$ total work.
+
+### Formal conditions
+
+The inequality on $opt$ holds when $C$ satisfies **both** of the following for all $a \leq b \leq c \leq d$:
+
+1. **Monotonicity:** $C(b, c) \leq C(a, d)$ — the cost of a subinterval does not exceed the cost of a containing interval.
+2. **Quadrangle inequality (QI):** $C(a, c) + C(b, d) \leq C(a, d) + C(b, c)$ — the cost function is "concave" in the sense that combining overlapping intervals is cheaper than combining nested ones.
+
+<Warning>
+Both conditions must hold simultaneously. Condition 1 alone or the QI alone is not sufficient to guarantee the monotonicity of $opt$.
+</Warning>
+
+Under these conditions, it can be shown (by induction) that $dp(i,j)$ itself also satisfies the quadrangle inequality, which is the key step in the correctness proof.
+
+### Implementation
+
+Process pairs $(i,j)$ such that $dp(i,j-1)$ and $dp(i+1,j)$ are always computed before $dp(i,j)$. Iterate $i$ from $N-2$ down to $0$ and $j$ from $i+1$ up to $N-1$.
+
+```cpp expandable
+int solve() {
+    int N;
+    // ... read N and input
+    int dp[N][N], opt[N][N];
+
+    auto C = [&](int i, int j) {
+        // ... implement cost function C
+    };
+
+    for (int i = 0; i < N; i++) {
+        opt[i][i] = i;
+        // ... initialize dp[i][i] according to the problem
+    }
+
+    for (int i = N - 2; i >= 0; i--) {
+        for (int j = i + 1; j < N; j++) {
+            int mn = INT_MAX;
+            int cost = C(i, j);
+            for (int k = opt[i][j - 1]; k <= min(j - 1, opt[i + 1][j]); k++) {
+                if (mn >= dp[i][k] + dp[k + 1][j] + cost) {
+                    opt[i][j] = k;
+                    mn = dp[i][k] + dp[k + 1][j] + cost;
+                }
+            }
+            dp[i][j] = mn;
+        }
+    }
+
+    return dp[0][N - 1];
+}
+```
+
+The loop bounds on $k$ — `opt[i][j-1]` to `min(j-1, opt[i+1][j])` — are the heart of the optimization. In standard range DP this would be `i` to `j-1`.
+
+### When to apply in contests
+
+- The transition is $dp(i,j) = \min_k [dp(i,k) + dp(k+1,j) + C(i,j)]$ (split-interval form).
+- $n \leq 5000$, making $O(n^2)$ fine but $O(n^3)$ too slow.
+- The cost function $C(i,j)$ is the sum of elements in a subarray, or a weighted frequency, or any function you can prove satisfies the two conditions above.
+- Classic applications: optimal BST construction, matrix chain multiplication (with QI-satisfying costs), polygon triangulation cost minimization, and string/array partitioning into optimal segments.
+
+<Tip>
+When you suspect Knuth's optimization applies but cannot immediately prove the QI, try verifying it empirically on small random inputs. If $opt$ values are non-monotone, the optimization does not apply.
+</Tip>
+
+### Comparison
+
+| Property | Divide and Conquer DP | Knuth's Optimization |
+|---|---|---|
+| Transition form | $\min_k \{ dp(i-1,k-1) + C(k,j) \}$ | $\min_k [dp(i,k) + dp(k+1,j) + C(i,j)]$ |
+| Opt monotonicity | $opt(i,j) \leq opt(i,j+1)$ | $opt(i,j-1) \leq opt(i,j) \leq opt(i+1,j)$ |
+| Complexity gain | $O(mn^2) \to O(mn\log n)$ | $O(n^3) \to O(n^2)$ |
+| Typical problem class | Segment partition into $m$ groups | Interval/range DP |

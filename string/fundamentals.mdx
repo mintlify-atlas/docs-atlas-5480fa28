@@ -1,0 +1,507 @@
+---
+title: "String Algorithms: Fundamentals"
+description: "Core string processing algorithms covering hashing, pattern matching, and suffix structures—the building blocks for efficient text manipulation in competitive programming."
+---
+
+String processing is one of the most practically rich areas of competitive programming. The six algorithms below form the standard toolkit: polynomial hashing for fast comparisons, Rabin-Karp and KMP for single- and multi-character pattern search, the Z-function as an alternative to KMP, suffix arrays for offline string queries, and Aho-Corasick for searching many patterns at once.
+
+<AccordionGroup>
+
+<Accordion title="String Hashing (Polynomial Rolling Hash)">
+
+### What problem it solves
+
+String hashing maps substrings to integers so that substring comparisons take **O(1)** instead of **O(n)**. It is the foundation for Rabin-Karp, palindrome detection, counting distinct substrings, and any problem where you need to compare many substrings quickly.
+
+### Key idea
+
+Treat the string as a number in base `p` modulo a large prime `m`:
+
+```text
+hash(s) = s[0] + s[1]·p + s[2]·p² + … + s[n-1]·p^(n-1)  (mod m)
+```
+
+By precomputing prefix hashes and powers of `p`, you can retrieve the hash of any substring `s[i..j]` in O(1) using the formula:
+
+```text
+hash(s[i..j])·p^i = hash(s[0..j]) - hash(s[0..i-1])  (mod m)
+```
+
+Good defaults: `p = 31` for lowercase letters; `m = 1e9 + 9`. Use **double hashing** (two independent `(p, m)` pairs) to reduce collision probability to ~1/m².
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Preprocessing | **O(n)** | **O(n)** |
+| Substring hash query | **O(1)** | — |
+
+### Implementation
+
+```cpp
+long long compute_hash(string const& s) {
+    const int p = 31;
+    const int m = 1e9 + 9;
+    long long hash_value = 0;
+    long long p_pow = 1;
+    for (char c : s) {
+        hash_value = (hash_value + (c - 'a' + 1) * p_pow) % m;
+        p_pow = (p_pow * p) % m;
+    }
+    return hash_value;
+}
+```
+
+Counting distinct substrings with prefix hashes:
+
+```cpp expandable
+int count_unique_substrings(string const& s) {
+    int n = s.size();
+
+    const int p = 31;
+    const int m = 1e9 + 9;
+    vector<long long> p_pow(n);
+    p_pow[0] = 1;
+    for (int i = 1; i < n; i++)
+        p_pow[i] = (p_pow[i-1] * p) % m;
+
+    vector<long long> h(n + 1, 0);
+    for (int i = 0; i < n; i++)
+        h[i+1] = (h[i] + (s[i] - 'a' + 1) * p_pow[i]) % m;
+
+    int cnt = 0;
+    for (int l = 1; l <= n; l++) {
+        unordered_set<long long> hs;
+        for (int i = 0; i <= n - l; i++) {
+            long long cur_h = (h[i + l] + m - h[i]) % m;
+            cur_h = (cur_h * p_pow[n-i-1]) % m;
+            hs.insert(cur_h);
+        }
+        cnt += hs.size();
+    }
+    return cnt;
+}
+```
+
+### Typical applications
+
+- Fast substring equality checks (binary search + hash for longest common substring)
+- Grouping strings by identity: sort n strings in **O(n·m + n log n)** instead of **O(n·m·log n)**
+- Counting distinct substrings in **O(n²)** (or **O(n log n)** with suffix arrays)
+- Palindrome detection combined with binary search
+
+<Warning>
+Hashing is probabilistic. Two distinct strings can collide with probability ~1/m. Use double hashing when correctness matters.
+</Warning>
+
+</Accordion>
+
+<Accordion title="Rabin-Karp (Multi-Pattern Search)">
+
+### What problem it solves
+
+Given a pattern `s` and a text `t`, find all occurrences of `s` in `t`. Rabin-Karp accomplishes this in **O(|s| + |t|)** expected time using rolling hashes.
+
+Its real strength is searching for **multiple patterns simultaneously** in a single pass over the text.
+
+### Key idea
+
+Compute the hash of the pattern once. Then slide a window of the same length across the text and compare hashes in O(1) per position. A hash match is verified by direct comparison (or trusted with double hashing).
+
+The key is that the window hash can be computed **incrementally** (rolling), though this implementation uses prefix sums for clarity.
+
+### Complexity
+
+| Phase | Time |
+|---|---|
+| Preprocessing | **O(\|s\| + \|t\|)** |
+| Search | **O(\|t\|)** expected |
+| Overall | **O(\|s\| + \|t\|)** |
+
+### Implementation
+
+```cpp
+vector<int> rabin_karp(string const& s, string const& t) {
+    const int p = 31;
+    const int m = 1e9 + 9;
+    int S = s.size(), T = t.size();
+
+    vector<long long> p_pow(max(S, T));
+    p_pow[0] = 1;
+    for (int i = 1; i < (int)p_pow.size(); i++)
+        p_pow[i] = (p_pow[i-1] * p) % m;
+
+    vector<long long> h(T + 1, 0);
+    for (int i = 0; i < T; i++)
+        h[i+1] = (h[i] + (t[i] - 'a' + 1) * p_pow[i]) % m;
+    long long h_s = 0;
+    for (int i = 0; i < S; i++)
+        h_s = (h_s + (s[i] - 'a' + 1) * p_pow[i]) % m;
+
+    vector<int> occurrences;
+    for (int i = 0; i + S - 1 < T; i++) {
+        long long cur_h = (h[i+S] + m - h[i]) % m;
+        if (cur_h == h_s * p_pow[i] % m)
+            occurrences.push_back(i);
+    }
+    return occurrences;
+}
+```
+
+### Typical applications
+
+- Plagiarism detection (searching for many patterns in a document)
+- Finding the longest repeated substring (with binary search)
+- 2D pattern matching (hash rows, then hash columns)
+- Any scenario where KMP's O(n) overhead per pattern is too high when you have many patterns
+
+</Accordion>
+
+<Accordion title="KMP / Prefix Function (Failure Function)">
+
+### What problem it solves
+
+Given a pattern `s` and a text `t`, find all occurrences of `s` in `t` in **O(|s| + |t|)** time and **O(|s|)** space. The prefix function also reveals the periodic structure of a string.
+
+### Key idea
+
+For each position `i` in the string, the **prefix function** `π[i]` stores the length of the longest proper prefix of `s[0..i]` that is also a suffix of `s[0..i]`.
+
+When a mismatch occurs during search, instead of restarting from the beginning of the pattern, we use `π` to jump back only as far as needed—characters already known to match are not re-compared.
+
+To search for `s` in `t`, build the prefix function for the combined string `s + '#' + t`. Any position in the `t` portion where `π[i] = |s|` marks an occurrence.
+
+The key observation enabling O(n) time: **π[i] can increase by at most 1 per step**, so the total number of decrements across the whole computation is bounded by n.
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Build prefix function | **O(n)** | **O(n)** |
+| Search (KMP) | **O(\|s\| + \|t\|)** | **O(\|s\|)** |
+
+### Implementation
+
+```cpp
+vector<int> prefix_function(string s) {
+    int n = (int)s.length();
+    vector<int> pi(n);
+    for (int i = 1; i < n; i++) {
+        int j = pi[i-1];
+        while (j > 0 && s[i] != s[j])
+            j = pi[j-1];
+        if (s[i] == s[j])
+            j++;
+        pi[i] = j;
+    }
+    return pi;
+}
+```
+
+KMP automaton for processing very long or streaming texts (built once from pattern, reused for any number of texts):
+
+```cpp expandable
+void compute_automaton(string s, vector<vector<int>>& aut) {
+    s += '#';
+    int n = s.size();
+    vector<int> pi = prefix_function(s);
+    aut.assign(n, vector<int>(26));
+    for (int i = 0; i < n; i++) {
+        for (int c = 0; c < 26; c++) {
+            if (i > 0 && 'a' + c != s[i])
+                aut[i][c] = aut[pi[i-1]][c];
+            else
+                aut[i][c] = i + ('a' + c == s[i]);
+        }
+    }
+}
+```
+
+### Typical applications
+
+- Exact pattern matching in O(n + m) time
+- String compression: shortest period of a string is `n - π[n-1]` (if it divides `n`)
+- Counting occurrences of each prefix in a string
+- Counting distinct substrings incrementally
+- Counting pattern matches in recursively defined strings (e.g., Gray strings) via the KMP automaton
+
+</Accordion>
+
+<Accordion title="Z-Function">
+
+### What problem it solves
+
+The Z-function is an alternative to the prefix function for pattern matching and string structure analysis. It solves the same core problems (pattern search, string compression, distinct substring counting) with an equally simple O(n) algorithm and sometimes leads to cleaner code.
+
+### Key idea
+
+For a string `s` of length `n`, `z[i]` is the length of the longest substring starting at position `i` that is also a prefix of `s`. By definition, `z[0]` is set to 0.
+
+The algorithm maintains a window `[l, r)` representing the rightmost prefix-match found so far. For each new position `i`:
+- If `i < r`, initialize `z[i] = min(r - i, z[i - l])` (using the known match).
+- Then extend `z[i]` character by character.
+
+Since `r` only ever advances, the total number of character comparisons is O(n).
+
+To search for pattern `p` in text `t`: build the Z-function of `p + '♦' + t`. Any position in the text portion where `z[i] = |p|` is an occurrence.
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Build Z-array | **O(n)** | **O(n)** |
+| Pattern search | **O(\|p\| + \|t\|)** | **O(\|p\|)** |
+
+### Implementation
+
+```cpp
+vector<int> z_function(string s) {
+    int n = s.size();
+    vector<int> z(n);
+    int l = 0, r = 0;
+    for (int i = 1; i < n; i++) {
+        if (i < r) {
+            z[i] = min(r - i, z[i - l]);
+        }
+        while (i + z[i] < n && s[z[i]] == s[i + z[i]]) {
+            z[i]++;
+        }
+        if (i + z[i] > r) {
+            l = i;
+            r = i + z[i];
+        }
+    }
+    return z;
+}
+```
+
+### Typical applications
+
+- Pattern search (same as KMP, often preferred for its conceptual simplicity)
+- Finding the shortest period of a string: smallest `i` dividing `n` with `i + z[i] == n`
+- Counting distinct substrings incrementally in O(n²) total
+- Building the Lorentz algorithm for finding all repetitions (see the Advanced page)
+
+</Accordion>
+
+<Accordion title="Suffix Array (O(n log n) construction)">
+
+### What problem it solves
+
+A suffix array is the sorted array of all suffixes of a string. Once built, it enables:
+- Pattern search in **O(|p| log n)** via binary search
+- Longest common prefix (LCP) between any two suffixes in O(1) after O(n) preprocessing
+- Counting distinct substrings in O(n)
+- Longest common substring of two strings
+
+### Key idea
+
+Sort all `n` suffixes lexicographically. The naive approach is O(n² log n). The O(n log n) algorithm uses **doubling**:
+
+1. Start by sorting single characters (rank each character).
+2. In each of `⌈log n⌉` iterations, sort substrings of doubled length using the ranks from the previous iteration—radix sort on pairs of ranks makes each step O(n).
+3. After `⌈log n⌉` steps, substrings of length ≥ n are fully sorted.
+
+Appending a sentinel character `$` (smaller than any letter) converts cyclic shift order to suffix order.
+
+The **LCP array** is built in O(n) by Kasai's algorithm: the key observation is that if the LCP between suffix `i` and its neighbor in sorted order is `k`, then the LCP between suffix `i+1` and its neighbor is at least `k-1`.
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Build suffix array | **O(n log n)** | **O(n)** |
+| Build LCP array (Kasai) | **O(n)** | **O(n)** |
+| Pattern search | **O(\|p\| log n)** | — |
+| LCP query (with sparse table) | **O(1)** after O(n log n) preprocessing | — |
+
+### Implementation
+
+```cpp expandable
+vector<int> sort_cyclic_shifts(string const& s) {
+    int n = s.size();
+    const int alphabet = 256;
+    vector<int> p(n), c(n), cnt(max(alphabet, n), 0);
+    for (int i = 0; i < n; i++)
+        cnt[s[i]]++;
+    for (int i = 1; i < alphabet; i++)
+        cnt[i] += cnt[i-1];
+    for (int i = 0; i < n; i++)
+        p[--cnt[s[i]]] = i;
+    c[p[0]] = 0;
+    int classes = 1;
+    for (int i = 1; i < n; i++) {
+        if (s[p[i]] != s[p[i-1]])
+            classes++;
+        c[p[i]] = classes - 1;
+    }
+
+    vector<int> pn(n), cn(n);
+    for (int h = 0; (1 << h) < n; ++h) {
+        for (int i = 0; i < n; i++) {
+            pn[i] = p[i] - (1 << h);
+            if (pn[i] < 0)
+                pn[i] += n;
+        }
+        fill(cnt.begin(), cnt.begin() + classes, 0);
+        for (int i = 0; i < n; i++)
+            cnt[c[pn[i]]]++;
+        for (int i = 1; i < classes; i++)
+            cnt[i] += cnt[i-1];
+        for (int i = n-1; i >= 0; i--)
+            p[--cnt[c[pn[i]]]] = pn[i];
+        cn[p[0]] = 0;
+        classes = 1;
+        for (int i = 1; i < n; i++) {
+            pair<int, int> cur = {c[p[i]], c[(p[i] + (1 << h)) % n]};
+            pair<int, int> prev = {c[p[i-1]], c[(p[i-1] + (1 << h)) % n]};
+            if (cur != prev)
+                ++classes;
+            cn[p[i]] = classes - 1;
+        }
+        c.swap(cn);
+    }
+    return p;
+}
+
+vector<int> suffix_array_construction(string s) {
+    s += "$";
+    vector<int> sorted_shifts = sort_cyclic_shifts(s);
+    sorted_shifts.erase(sorted_shifts.begin());
+    return sorted_shifts;
+}
+```
+
+Kasai's algorithm for the LCP array:
+
+```cpp
+vector<int> lcp_construction(string const& s, vector<int> const& p) {
+    int n = s.size();
+    vector<int> rank(n, 0);
+    for (int i = 0; i < n; i++)
+        rank[p[i]] = i;
+
+    int k = 0;
+    vector<int> lcp(n-1, 0);
+    for (int i = 0; i < n; i++) {
+        if (rank[i] == n - 1) {
+            k = 0;
+            continue;
+        }
+        int j = p[rank[i] + 1];
+        while (i + k < n && j + k < n && s[i+k] == s[j+k])
+            k++;
+        lcp[rank[i]] = k;
+        if (k)
+            k--;
+    }
+    return lcp;
+}
+```
+
+### Typical applications
+
+- Counting distinct substrings: `n(n+1)/2 - sum(lcp)`
+- Longest common substring of two strings (build SA for concatenation with separator)
+- Longest repeated substring (maximum value in LCP array)
+- Lexicographically k-th substring
+- Bioinformatics: genome alignment, read mapping
+
+</Accordion>
+
+<Accordion title="Aho-Corasick (Multi-Pattern Automaton)">
+
+### What problem it solves
+
+Given a **dictionary** of `k` patterns with total length `m` and a text of length `n`, find all occurrences of all patterns simultaneously in **O(m·|Σ| + n + matches)**—a single pass over the text regardless of how many patterns there are.
+
+### Key idea
+
+Build a **trie** from all patterns. Then extend it into a finite automaton by adding **suffix links**: for each trie node `v`, its suffix link points to the longest proper suffix of the string represented by `v` that is also a node in the trie. This mirrors the failure function from KMP but across all patterns at once.
+
+During text processing, you never backtrack—suffix links guarantee that every character of text is processed in O(1) amortized time. **Exit links** (pointers to the nearest ancestor via suffix links that is a pattern endpoint) let you enumerate all matches at each text position in O(matches) time.
+
+Construction is O(m·|Σ|) time; suffix links and transitions can be computed bottom-up in a single BFS, or lazily with memoization.
+
+### Complexity
+
+| Phase | Time | Space |
+|---|---|---|
+| Build trie + automaton | **O(m·\|Σ\|)** | **O(m·\|Σ\|)** |
+| Process text | **O(n + matches)** | **O(1)** extra |
+
+### Implementation
+
+Trie node structure and pattern insertion:
+
+```cpp
+const int K = 26;
+
+struct Vertex {
+    int next[K];
+    bool output = false;
+    int p = -1;
+    char pch;
+    int link = -1;
+    int go[K];
+
+    Vertex(int p=-1, char ch='$') : p(p), pch(ch) {
+        fill(begin(next), end(next), -1);
+        fill(begin(go), end(go), -1);
+    }
+};
+
+vector<Vertex> t(1);
+
+void add_string(string const& s) {
+    int v = 0;
+    for (char ch : s) {
+        int c = ch - 'a';
+        if (t[v].next[c] == -1) {
+            t[v].next[c] = t.size();
+            t.emplace_back(v, ch);
+        }
+        v = t[v].next[c];
+    }
+    t[v].output = true;
+}
+```
+
+Suffix link and automaton transition computation (lazy, memoized):
+
+```cpp expandable
+int go_fn(int v, char ch);
+
+int get_link(int v) {
+    if (t[v].link == -1) {
+        if (v == 0 || t[v].p == 0)
+            t[v].link = 0;
+        else
+            t[v].link = go_fn(get_link(t[v].p), t[v].pch);
+    }
+    return t[v].link;
+}
+
+int go_fn(int v, char ch) {
+    int c = ch - 'a';
+    if (t[v].go[c] == -1) {
+        if (t[v].next[c] != -1)
+            t[v].go[c] = t[v].next[c];
+        else
+            t[v].go[c] = v == 0 ? 0 : go_fn(get_link(v), ch);
+    }
+    return t[v].go[c];
+}
+```
+
+### Typical applications
+
+- Virus signature scanning (many signatures, one pass over file)
+- Intrusion detection systems
+- Finding all occurrences of dictionary words in a document
+- Finding the lexicographically smallest string of length L that avoids all given patterns
+- Shortest superstring containing all given strings (Aho-Corasick + bitmask DP)
+
+</Accordion>
+
+</AccordionGroup>

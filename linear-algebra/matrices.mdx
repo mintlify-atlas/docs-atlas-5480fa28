@@ -1,0 +1,285 @@
+---
+title: "Matrix Algorithms"
+description: "Core matrix algorithms for competitive programming: Gaussian elimination for linear systems, determinant computation via Gaussian and Bareiss/Kraut methods, and matrix rank."
+keywords: ["matrix", "gaussian elimination", "determinant", "bareiss", "kraut", "LU decomposition", "matrix rank", "linear algebra", "competitive programming"]
+---
+
+This page covers the fundamental matrix algorithms used in competitive programming: solving systems of linear equations, computing determinants, and finding matrix rank — all based on Gaussian elimination.
+
+<AccordionGroup>
+
+<Accordion title="Gaussian elimination for systems of linear equations">
+
+**Problem:** Solve $Ax = b$ — a system of $n$ linear equations in $m$ unknowns. Determine whether the system has no solution, exactly one solution, or infinitely many solutions. If at least one solution exists, find it.
+
+**Algorithm (Gauss-Jordan elimination):** Transform the augmented matrix $[A \mid b]$ into row-echelon form by repeatedly:
+1. Selecting a pivot row (the row with maximum absolute value in the current column, to reduce floating-point error).
+2. Swapping it into the current position.
+3. Eliminating all other rows using the pivot.
+
+If at some column no non-zero pivot is found, the corresponding variable is **free** (independent). Free variables cause either no solution (if an inconsistent row remains) or infinitely many solutions.
+
+**Complexity:** $O(\min(n,m) \cdot nm)$; for square systems, $O(n^3)$.
+
+<Note>
+The implementation below represents $b$ as the $(m+1)$-th column of the matrix. The function returns `0` (no solution), `1` (unique solution), or `INF = 2` (infinitely many solutions). When a solution exists, it is written into `ans`.
+</Note>
+
+```cpp expandable
+const double EPS = 1e-9;
+const int INF = 2;
+
+int gauss(vector<vector<double>> a, vector<double>& ans) {
+    int n = (int)a.size();
+    int m = (int)a[0].size() - 1;
+
+    vector<int> where(m, -1);
+    for (int col = 0, row = 0; col < m && row < n; ++col) {
+        int sel = row;
+        for (int i = row; i < n; ++i)
+            if (abs(a[i][col]) > abs(a[sel][col]))
+                sel = i;
+        if (abs(a[sel][col]) < EPS)
+            continue;
+        for (int i = col; i <= m; ++i)
+            swap(a[sel][i], a[row][i]);
+        where[col] = row;
+
+        for (int i = 0; i < n; ++i)
+            if (i != row) {
+                double c = a[i][col] / a[row][col];
+                for (int j = col; j <= m; ++j)
+                    a[i][j] -= a[row][j] * c;
+            }
+        ++row;
+    }
+
+    ans.assign(m, 0);
+    for (int i = 0; i < m; ++i)
+        if (where[i] != -1)
+            ans[i] = a[where[i]][m] / a[where[i]][i];
+    for (int i = 0; i < n; ++i) {
+        double sum = 0;
+        for (int j = 0; j < m; ++j)
+            sum += ans[j] * a[i][j];
+        if (abs(sum - a[i][m]) > EPS)
+            return 0;
+    }
+
+    for (int i = 0; i < m; ++i)
+        if (where[i] == -1)
+            return INF;
+    return 1;
+}
+```
+
+### Solving modulo 2 with bitsets
+
+When the modulus is 2 the XOR trick allows 32× speedup via `bitset`:
+
+```cpp
+int gauss(vector<bitset<N>> a, int n, int m, bitset<N>& ans) {
+    vector<int> where(m, -1);
+    for (int col = 0, row = 0; col < m && row < n; ++col) {
+        for (int i = row; i < n; ++i)
+            if (a[i][col]) {
+                swap(a[i], a[row]);
+                break;
+            }
+        if (!a[row][col])
+            continue;
+        where[col] = row;
+
+        for (int i = 0; i < n; ++i)
+            if (i != row && a[i][col])
+                a[i] ^= a[row];
+        ++row;
+    }
+    // remainder same as the general implementation
+}
+```
+
+</Accordion>
+
+<Accordion title="Determinant via Gaussian elimination">
+
+**Problem:** Given an $N \times N$ matrix $A$, compute $\det(A)$.
+
+**Algorithm:** Run Gaussian elimination, tracking the running product of pivot elements and flipping the sign every time two rows are swapped. After elimination the matrix is upper-triangular, and its determinant is the product of diagonal entries multiplied by the accumulated sign.
+
+If at any step no non-zero pivot is found in the current column, $\det(A) = 0$.
+
+**Complexity:** $O(N^3)$.
+
+```cpp
+const double EPS = 1E-9;
+int n;
+vector<vector<double>> a(n, vector<double>(n));
+
+double det = 1;
+for (int i = 0; i < n; ++i) {
+    int k = i;
+    for (int j = i + 1; j < n; ++j)
+        if (abs(a[j][i]) > abs(a[k][i]))
+            k = j;
+    if (abs(a[k][i]) < EPS) {
+        det = 0;
+        break;
+    }
+    swap(a[i], a[k]);
+    if (i != k)
+        det = -det;
+    det *= a[i][i];
+    for (int j = i + 1; j < n; ++j)
+        a[i][j] /= a[i][i];
+    for (int j = 0; j < n; ++j)
+        if (j != i && abs(a[j][i]) > EPS)
+            for (int k = i + 1; k < n; ++k)
+                a[j][k] -= a[i][k] * a[j][i];
+}
+
+cout << det;
+```
+
+</Accordion>
+
+<Accordion title="Bareiss algorithm (Kraut / LU decomposition)">
+
+**Problem:** Compute $\det(A)$ for an $N \times N$ matrix, with exact integer arithmetic.
+
+**Algorithm:** Decompose $A = LU$ where $L$ is lower-triangular with unit diagonal and $U$ is upper-triangular. Then $\det(A) = \prod_{i=1}^{N} U_{ii}$. The LU factors are computed column by column:
+
+1. Set $L_{ii} = 1$ for all $i$.
+2. For each $j = 1, \ldots, N$:
+   - For $i = 1, \ldots, j$: $U_{ij} = A_{ij} - \sum_{k<i} L_{ik} U_{kj}$
+   - For $i = j+1, \ldots, N$: $L_{ij} = \frac{1}{U_{jj}}\!\left(A_{ij} - \sum_{k<j} L_{ik} U_{kj}\right)$
+
+The implementation below uses `BigDecimal` for exact computation and includes scaled partial pivoting for numerical stability.
+
+```cpp expandable
+static BigInteger det(BigDecimal a[][], int n) {
+    try {
+        for (int i = 0; i < n; i++) {
+            boolean nonzero = false;
+            for (int j = 0; j < n; j++)
+                if (a[i][j].compareTo(new BigDecimal(BigInteger.ZERO)) > 0)
+                    nonzero = true;
+            if (!nonzero)
+                return BigInteger.ZERO;
+        }
+
+        BigDecimal scaling[] = new BigDecimal[n];
+        for (int i = 0; i < n; i++) {
+            BigDecimal big = new BigDecimal(BigInteger.ZERO);
+            for (int j = 0; j < n; j++)
+                if (a[i][j].abs().compareTo(big) > 0)
+                    big = a[i][j].abs();
+            scaling[i] = (new BigDecimal(BigInteger.ONE))
+                .divide(big, 100, BigDecimal.ROUND_HALF_EVEN);
+        }
+
+        int sign = 1;
+        for (int j = 0; j < n; j++) {
+            for (int i = 0; i < j; i++) {
+                BigDecimal sum = a[i][j];
+                for (int k = 0; k < i; k++)
+                    sum = sum.subtract(a[i][k].multiply(a[k][j]));
+                a[i][j] = sum;
+            }
+
+            BigDecimal big = new BigDecimal(BigInteger.ZERO);
+            int imax = -1;
+            for (int i = j; i < n; i++) {
+                BigDecimal sum = a[i][j];
+                for (int k = 0; k < j; k++)
+                    sum = sum.subtract(a[i][k].multiply(a[k][j]));
+                a[i][j] = sum;
+                BigDecimal cur = sum.abs().multiply(scaling[i]);
+                if (cur.compareTo(big) >= 0) {
+                    big = cur;
+                    imax = i;
+                }
+            }
+
+            if (j != imax) {
+                for (int k = 0; k < n; k++) {
+                    BigDecimal t = a[j][k];
+                    a[j][k] = a[imax][k];
+                    a[imax][k] = t;
+                }
+                BigDecimal t = scaling[imax];
+                scaling[imax] = scaling[j];
+                scaling[j] = t;
+                sign = -sign;
+            }
+
+            if (j != n - 1)
+                for (int i = j + 1; i < n; i++)
+                    a[i][j] = a[i][j].divide(
+                        a[j][j], 100, BigDecimal.ROUND_HALF_EVEN);
+        }
+
+        BigDecimal result = new BigDecimal(1);
+        if (sign == -1)
+            result = result.negate();
+        for (int i = 0; i < n; i++)
+            result = result.multiply(a[i][i]);
+
+        return result.divide(
+            BigDecimal.valueOf(1), 0, BigDecimal.ROUND_HALF_EVEN).toBigInteger();
+    } catch (Exception e) {
+        return BigInteger.ZERO;
+    }
+}
+```
+
+<Note>
+The implementation above is in Java and uses `BigDecimal` for high-precision integer determinants. For floating-point C++ usage, the Gaussian method in the previous accordion is simpler and sufficient.
+</Note>
+
+</Accordion>
+
+<Accordion title="Matrix rank">
+
+**Definition:** The rank of an $N \times M$ matrix is the largest number of linearly independent rows (equivalently, columns). It equals the largest order of any non-zero minor and satisfies $\text{rank}(A) \le \min(N, M)$.
+
+**Algorithm:** Run Gaussian elimination, but instead of requiring a non-zero pivot at the diagonal position, scan the current column among all rows not yet selected. Each time a non-zero pivot is found, mark the row as selected and increment the rank. Rows without a non-zero entry in any remaining column are simply skipped.
+
+**Complexity:** $O(N^3)$.
+
+```cpp
+const double EPS = 1E-9;
+
+int compute_rank(vector<vector<double>> A) {
+    int n = A.size();
+    int m = A[0].size();
+
+    int rank = 0;
+    vector<bool> row_selected(n, false);
+    for (int i = 0; i < m; ++i) {
+        int j;
+        for (j = 0; j < n; ++j) {
+            if (!row_selected[j] && abs(A[j][i]) > EPS)
+                break;
+        }
+
+        if (j != n) {
+            ++rank;
+            row_selected[j] = true;
+            for (int p = i + 1; p < m; ++p)
+                A[j][p] /= A[j][i];
+            for (int k = 0; k < n; ++k) {
+                if (k != j && abs(A[k][i]) > EPS) {
+                    for (int p = i + 1; p < m; ++p)
+                        A[k][p] -= A[j][p] * A[k][i];
+                }
+            }
+        }
+    }
+    return rank;
+}
+```
+
+</Accordion>
+
+</AccordionGroup>

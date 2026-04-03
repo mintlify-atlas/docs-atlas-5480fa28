@@ -1,0 +1,119 @@
+{
+  "projectType": "general",
+  "projectName": "CP-Algorithms",
+  "projectDescription": "A comprehensive reference of algorithms and data structures for competitive programming, translated and extended from e-maxx.ru.",
+  "theme": "maple",
+  "primaryColor": "#47453b",
+  "lightColor": "#cbc4c4",
+  "darkColor": "#989888",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Algorithms",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "contributing"
+            ]
+          },
+          {
+            "group": "Algebra & Number Theory",
+            "pages": [
+              "algebra/fundamentals",
+              "algebra/prime-numbers",
+              "algebra/modular-arithmetic",
+              "algebra/miscellaneous"
+            ]
+          },
+          {
+            "group": "Data Structures",
+            "pages": [
+              "data-structures/overview",
+              "data-structures/trees",
+              "data-structures/advanced"
+            ]
+          },
+          {
+            "group": "Graph Algorithms",
+            "pages": [
+              "graph/traversal",
+              "graph/shortest-paths",
+              "graph/spanning-trees",
+              "graph/flows-matchings",
+              "graph/advanced"
+            ]
+          },
+          {
+            "group": "String Processing",
+            "pages": [
+              "string/fundamentals",
+              "string/advanced"
+            ]
+          },
+          {
+            "group": "Dynamic Programming",
+            "pages": [
+              "dynamic-programming/introduction",
+              "dynamic-programming/optimizations"
+            ]
+          },
+          {
+            "group": "Combinatorics & Linear Algebra",
+            "pages": [
+              "combinatorics/fundamentals",
+              "linear-algebra/matrices"
+            ]
+          },
+          {
+            "group": "Geometry",
+            "pages": [
+              "geometry/elementary",
+              "geometry/polygons-convex-hull",
+              "geometry/advanced"
+            ]
+          },
+          {
+            "group": "Numerical Methods & Other Topics",
+            "pages": [
+              "num-methods/search-integration",
+              "miscellaneous/sequences-game-theory"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "100+ algorithm and data structure articles with mathematical proofs",
+    "C++ code implementations for every algorithm",
+    "Coverage of competitive programming topics: graphs, strings, algebra, geometry, DP",
+    "Practice problems from platforms like Codeforces and SPOJ for each topic",
+    "LaTeX math rendering for formulas and complexity analysis",
+    "Free, open-source, community-maintained reference"
+  ],
+  "publicApiSurface": [
+    "Binary Exponentiation",
+    "Euclidean / Extended Euclidean Algorithm",
+    "Sieve of Eratosthenes",
+    "Chinese Remainder Theorem",
+    "Fast Fourier Transform (FFT)",
+    "Disjoint Set Union (DSU)",
+    "Segment Tree",
+    "Fenwick Tree",
+    "Dijkstra's Algorithm",
+    "Bellman-Ford Algorithm",
+    "Floyd-Warshall Algorithm",
+    "Minimum Spanning Tree (Kruskal & Prim)",
+    "Maximum Flow (Dinic, Ford-Fulkerson)",
+    "KMP Prefix Function",
+    "Z-Function",
+    "Suffix Array & Suffix Automaton",
+    "Aho-Corasick Algorithm",
+    "Longest Increasing Subsequence (LIS)",
+    "Knapsack Problem",
+    "Convex Hull",
+    "Lowest Common Ancestor (LCA)"
+  ]
+}

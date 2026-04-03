@@ -1,0 +1,245 @@
+---
+title: "How to Contribute"
+description: "Contribute to CP-Algorithms by fixing typos, improving articles, or adding new content. All you need is a GitHub account."
+---
+
+CP-Algorithms is community-driven. Whether you want to fix a typo, clarify an explanation, add a new algorithm, or translate an existing article, your help is welcome. Contributions are managed through the [GitHub repository](https://github.com/cp-algorithms/cp-algorithms).
+
+## Contribution workflow
+
+<Steps>
+  <Step title="Find the article you want to improve">
+    Browse [cp-algorithms.com](https://cp-algorithms.com) and click the pencil icon next to the article title to go directly to the source file on GitHub.
+  </Step>
+  <Step title="Fork the repository">
+    GitHub will prompt you to fork the repository if you have not already. This creates a personal copy of the repo in your GitHub account where you can make changes freely.
+  </Step>
+  <Step title="Edit the article">
+    Make your changes directly in the GitHub web editor, or clone your fork locally for more substantial edits. Articles are written in Markdown with MathJax for formulas.
+  </Step>
+  <Step title="Preview your changes">
+    Use the [preview page](https://cp-algorithms.com/preview.html) to verify your changes render correctly before submitting, or run the site locally (see [Local development](#local-development-setup) below).
+  </Step>
+  <Step title="Commit and open a pull request">
+    Click **Propose changes** to commit, then click **Compare & pull request** to open a PR against the main repository. A maintainer will review your changes, typically within a few days to a few weeks.
+  </Step>
+</Steps>
+
+<Tip>
+  For larger changes — new articles, reorganizing sections, or editing multiple files — fork the repository, create a dedicated branch, and submit a PR using the standard Git workflow. See [GitHub's contributing guide](https://opensource.guide/how-to-contribute/) for a step-by-step walkthrough.
+</Tip>
+
+## Article syntax
+
+Articles are written in [Markdown](https://daringfireball.net/projects/markdown) and rendered with [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/).
+
+### Math formulas
+
+Use MathJax for mathematical notation. Inline math uses single `$` delimiters; display math uses `$$`. Always leave a blank line before and after `$$` blocks.
+
+```markdown
+The time complexity is $O(n \log n)$.
+
+$$
+\varphi(n) = n \prod_{p \mid n} \left(1 - \frac{1}{p}\right)
+$$
+```
+
+### Code blocks
+
+Fenced code blocks with a language tag produce syntax-highlighted output. To make a snippet testable, give it a name using the `file=` attribute:
+
+````markdown
+```cpp
+int gcd(int a, int b) {
+    return b ? gcd(b, a % b) : a;
+}
+```
+````
+
+Named snippet (used for automated testing):
+
+````markdown
+```{.cpp file=gcd}
+int gcd(int a, int b) {
+    return b ? gcd(b, a % b) : a;
+}
+```
+````
+
+### Admonitions
+
+Use admonitions to call out theorems, examples, notes, or warnings:
+
+```markdown
+!!! note "Theorem"
+    Every positive integer greater than 1 has a unique prime factorization.
+
+!!! example
+    For $n = 12$: $12 = 2^2 \cdot 3$.
+```
+
+### Content tabs
+
+Organize alternative implementations or related content using tabs:
+
+```markdown
+=== "C++"
+    ```cpp
+    sort(v.begin(), v.end());
+    ```
+
+=== "Python"
+    ```python
+    v.sort()
+    ```
+```
+
+### Setting the page title
+
+By default, the first `# heading` becomes the HTML title. If the heading contains a formula, set the title explicitly in the frontmatter:
+
+```markdown
+---
+title: Euler's Totient Function
+---
+# Euler's totient function $\varphi(n)$
+```
+
+### Redirects
+
+If you move or rename an article, create a redirect file at the old path so existing links continue to work:
+
+```markdown
+<meta http-equiv="refresh" content="0; url=../new-section/new-article.html">
+# Article Name
+This article has been moved to a [new location](new-section/new-article.md).
+```
+
+### Maintaining anchor links
+
+If you rename a section heading, add a manual anchor at the old name so links to `#old-section-title` continue to resolve:
+
+```html
+<div id="old-section-title"></div>
+```
+
+## Article tags
+
+Every article should declare whether it is an original contribution or a translation of an e-maxx.ru article.
+
+<Tabs>
+  <Tab title="Original article">
+    ```markdown
+    ---
+    tags:
+        - Original
+    ---
+    ```
+  </Tab>
+  <Tab title="Translated article">
+    ```markdown
+    ---
+    tags:
+        - Translated
+    e_maxx_link: euler_function
+    ---
+    ```
+
+    Set `e_maxx_link` to the last path segment of the original URL. For example, `http://e-maxx.ru/algo/euler_function` becomes `euler_function`.
+  </Tab>
+</Tabs>
+
+## Updating navigation indexes
+
+When you add a new article or move an existing one, update both index files:
+
+- **`src/navigation.md`** — controls the sidebar navigation structure on the site.
+- **`README.md`** — list new articles under the "New articles" section with the date and a link.
+
+## Local development setup
+
+Run the site locally to preview changes before pushing.
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone --recursive https://github.com/cp-algorithms/cp-algorithms.git && cd cp-algorithms
+    ```
+  </Step>
+  <Step title="Install dependencies and start the dev server">
+    ```bash
+    scripts/install-mkdocs.sh  # requires pip
+    mkdocs serve
+    ```
+
+    The site is served at `http://localhost:8000`. Changes to source files reload automatically. Note that some features (git revision dates, contributor lists) are disabled in local builds.
+  </Step>
+</Steps>
+
+### Optional plugins
+
+<AccordionGroup>
+<Accordion title="Git Revision Date plugin">
+    Disabled by default because it produces errors when there are uncommitted changes. Enable it with:
+
+    ```bash
+    export MKDOCS_ENABLE_GIT_REVISION_DATE=True
+    ```
+</Accordion>
+<Accordion title="Git Committers plugin">
+    Disabled by default because it requires a GitHub personal access token. Enable it with:
+
+    ```bash
+    export MKDOCS_ENABLE_GIT_COMMITTERS=True
+    export MKDOCS_GIT_COMMITTERS_APIKEY=your_token_here
+    ```
+
+    Generate a token at [github.com/settings/tokens](https://github.com/settings/tokens). Only public access permissions are needed.
+</Accordion>
+</AccordionGroup>
+
+## Testing code snippets
+
+If your article includes named C++ snippets, you can write tests to verify they compile and produce correct output.
+
+<Steps>
+  <Step title="Name the snippet in the article">
+    ````markdown
+    ```{.cpp file=my-snippet}
+    // your code here
+    ```
+    ````
+  </Step>
+  <Step title="Extract snippets and write a test">
+    Run `extract_snippets.py` from the `test/` directory. This generates header files for each named snippet. Create a corresponding test file that includes the header and asserts the expected behavior.
+  </Step>
+  <Step title="Run the test suite">
+    ```bash
+    cd test
+    ./test.sh
+    ```
+
+    Example output:
+
+    ```
+    Running test_aho_corasick.cpp - Passed in 635 ms
+    Running test_balanced_brackets.cpp - Passed in 1390 ms
+    Running test_burnside_tori.cpp - Passed in 378 ms
+    ...
+    51 PASSED in 49.00 seconds
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  All pull requests are automatically tested via [GitHub Actions](https://github.com/cp-algorithms/cp-algorithms/actions). You can check the build status before a maintainer reviews your PR.
+</Note>
+
+## Conventions
+
+The project follows a few agreed-upon conventions to keep articles consistent:
+
+- Use `\binom{n}{k}` for binomial coefficients, not `C_n^k`. This renders as the standard $\binom{n}{k}$ notation.
+- When adding practice problems to an article, arrange them in roughly ascending order of difficulty.
+- Prefer the `.cpp` language tag for C++ code blocks.

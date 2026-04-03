@@ -1,0 +1,324 @@
+---
+title: "Numerical Methods"
+description: "Binary search, ternary search, Newton's method, simulated annealing, and Simpson's integration."
+---
+
+Numerical methods bridge the gap between exact algorithms and practical approximations. This page covers the core search and integration techniques used in competitive programming.
+
+<AccordionGroup>
+
+<Accordion title="Binary search">
+
+Binary search finds a target value in a sorted array in **O(log n)** time by repeatedly halving the search interval.
+
+**Core idea:** maintain indices `l` and `r` such that `a[l] <= k < a[r]`. At each step pick the midpoint `m = (l + r) / 2` and shrink the interval based on whether `a[m]` is less than or greater than `k`.
+
+```cpp
+// a[] is sorted: a[0] <= a[1] <= ... <= a[n-1]
+// After the loop, l is the last index where a[l] <= k,
+// and r is the first index where a[r] > k.
+int l = -1, r = n;
+while (r - l > 1) {
+    int m = (l + r) / 2;
+    if (k < a[m]) {
+        r = m;
+    } else {
+        l = m;
+    }
+}
+```
+
+<Note>
+Use `m = l + (r - l) / 2` instead of `m = (l + r) / 2` to avoid integer overflow when both `l` and `r` are large positive integers. C++20 offers `std::midpoint(l, r)` as a safe alternative.
+</Note>
+
+**Binary search on an arbitrary predicate**
+
+Any monotonically non-decreasing boolean function `f` works in place of `k < a[m]`. The loop finds the transition point where `f` changes from `0` to `1`.
+
+```cpp
+// f(i) is a boolean function: f(0) <= f(1) <= ... <= f(n-1)
+int l = -1, r = n;
+while (r - l > 1) {
+    int m = (l + r) / 2;
+    if (f(m)) {
+        r = m;
+    } else {
+        l = m;
+    }
+}
+```
+
+**Binary search on floating-point values**
+
+For a continuous function `f` on `[L, R]`, binary search locates any target value `y` in `O(log((R - L) / delta))` steps for precision `delta`:
+
+```cpp
+double lo = L, hi = R;
+while (hi - lo > 1e-9) {
+    double mid = (lo + hi) / 2.0;
+    if (f(mid) < y) lo = mid;
+    else             hi = mid;
+}
+```
+
+**Binary search on the answer (example)**
+
+When you can check "is the answer at least `λ`?" efficiently, binary search over `λ` to find the optimum. A common pattern:
+
+1. Define a check function `ok(lambda)` that runs in polynomial time.
+2. Binary search over `lambda` using the predicate approach above.
+
+**Complexity:** O(log n) steps, O(1) per step (plus the cost of evaluating the predicate).
+
+</Accordion>
+
+<Accordion title="Ternary search">
+
+Ternary search finds the maximum (or minimum) of a **unimodal** function on an interval `[l, r]` in **O(log n)** iterations.
+
+**Unimodal:** the function strictly increases to a single peak, then strictly decreases (or vice versa for minimization).
+
+**Algorithm:** pick two interior points `m1 = l + (r - l) / 3` and `m2 = r - (r - l) / 3`. Evaluate `f(m1)` and `f(m2)`:
+
+- If `f(m1) < f(m2)`, the maximum is not in `[l, m1]`; set `l = m1`.
+- If `f(m1) > f(m2)`, the maximum is not in `[m2, r]`; set `r = m2`.
+
+Each step reduces the interval to 2/3 of its current length, giving O(log n) convergence.
+
+```cpp
+double ternary_search(double l, double r) {
+    double eps = 1e-9;
+    while (r - l > eps) {
+        double m1 = l + (r - l) / 3;
+        double m2 = r - (r - l) / 3;
+        double f1 = f(m1);
+        double f2 = f(m2);
+        if (f1 < f2)
+            l = m1;
+        else
+            r = m2;
+    }
+    return f(l); // maximum value
+}
+```
+
+**Integer variant:** stop when `r - l < 3` and check all remaining candidates manually, since the two interior points must be strictly between `l` and `r`.
+
+**Golden section search:** choose `m1` and `m2` such that one of the two evaluation points can be reused on the next iteration, halving the number of function evaluations per step:
+
+$$\varphi = \frac{1 + \sqrt{5}}{2}, \quad m_1 = l + \frac{r - l}{1 + \varphi}, \quad m_2 = r - \frac{r - l}{1 + \varphi}$$
+
+**Complexity:** O(log((r - l) / eps)) iterations; alternatively, a fixed iteration count of 200–300 suffices for precision 1e-6 in most contest problems.
+
+</Accordion>
+
+<Accordion title="Newton's method">
+
+Newton's method (Newton-Raphson) finds a root of `f(x) = 0` by iteratively following the tangent line from the current guess to the x-axis.
+
+$$x_{i+1} = x_i - \frac{f(x_i)}{f'(x_i)}$$
+
+The convergence is **quadratic**: the number of correct digits roughly doubles with each iteration, making it extremely fast near the root.
+
+**Square root (floating-point)**
+
+With `f(x) = x² - n`, the recurrence simplifies to `x_{i+1} = (x + n/x) / 2`:
+
+```cpp
+double sqrt_newton(double n) {
+    const double eps = 1E-15;
+    double x = 1;
+    for (;;) {
+        double nx = (x + n / x) / 2;
+        if (abs(x - nx) < eps)
+            break;
+        x = nx;
+    }
+    return x;
+}
+```
+
+**Integer square root**
+
+When you need the largest integer `x` such that `x² ≤ n`, add a guard against oscillation near the answer:
+
+```cpp
+int isqrt_newton(int n) {
+    int x = 1;
+    bool decreased = false;
+    for (;;) {
+        int nx = (x + n / x) >> 1;
+        if (x == nx || (nx > x && decreased))
+            break;
+        decreased = nx < x;
+        x = nx;
+    }
+    return x;
+}
+```
+
+**Usage notes:**
+
+- Start the initial guess `x₀` as close to the true root as possible to minimize iterations.
+- The method may diverge if `f'(x)` is zero or the initial guess is too far from the root.
+- For bignum arithmetic, initialise `x₀ = 2^(bits/2)` (where `bits` is the bit-length of `n`) to dramatically reduce the number of steps.
+
+</Accordion>
+
+<Accordion title="Simulated annealing">
+
+Simulated annealing (SA) is a randomized metaheuristic for finding approximate global optima in discrete or combinatorial spaces with many local minima. It is inspired by the metallurgical annealing process.
+
+**Core concepts:**
+
+| Term | Meaning |
+|---|---|
+| State `s` | A candidate solution (e.g., a TSP tour) |
+| Energy `E(s)` | The cost to minimize |
+| Temperature `T` | Controls willingness to accept worse states |
+| Decay `u < 1` | Cooling rate; larger values cool more slowly |
+
+**Probability acceptance function (PAF):** when `E(s_next) >= E(s)`, accept the worse state with probability `exp(-(E_next - E) / T)`. As `T` falls, this probability shrinks and the search converges.
+
+```cpp
+bool P(double E, double E_next, double T, mt19937 rng) {
+    double prob = exp(-(E_next - E) / T);
+    if (prob > 1) return true;
+    bernoulli_distribution d(prob);
+    return d(rng);
+}
+```
+
+**General template**
+
+```cpp expandable
+class state {
+public:
+    state() {
+        // Generate the initial state
+    }
+    state next() {
+        state s_next;
+        // Modify s_next to a random neighboring state
+        return s_next;
+    }
+    double E() {
+        // Return the energy (cost) of this state
+        return 0;
+    }
+};
+
+pair<double, state> simAnneal() {
+    state s = state();
+    state best = s;
+    double T = 10000; // Initial temperature
+    double u = 0.995; // Decay rate
+    double E = s.E();
+    double E_best = E;
+    mt19937 rng(chrono::steady_clock::now().time_since_epoch().count());
+    while (T > 1) {
+        state next = s.next();
+        double E_next = next.E();
+        if (P(E, E_next, T, rng)) {
+            s = next;
+            if (E_next < E_best) {
+                best = s;
+                E_best = E_next;
+            }
+            E = E_next;
+        }
+        T *= u;
+    }
+    return {E_best, best};
+}
+```
+
+**Example: Travelling Salesman Problem (TSP)**
+
+```cpp expandable
+class state {
+public:
+    vector<pair<int, int>> points;
+    mt19937 mt{static_cast<mt19937::result_type>(
+        chrono::steady_clock::now().time_since_epoch().count())};
+
+    state() {
+        points = {{0,0},{2,2},{0,2},{2,0},{0,1},{1,2},{2,1},{1,0}};
+    }
+
+    state next() {
+        state s_next;
+        s_next.points = points;
+        uniform_int_distribution<> choose(0, points.size() - 1);
+        int a = choose(mt), b = choose(mt);
+        s_next.points[a].swap(s_next.points[b]);
+        return s_next;
+    }
+
+    double euclidean(pair<int,int> a, pair<int,int> b) {
+        return hypot(a.first - b.first, a.second - b.second);
+    }
+
+    double E() {
+        double dist = 0;
+        int n = points.size();
+        for (int i = 0; i < n; i++)
+            dist += euclidean(points[i], points[(i + 1) % n]);
+        return dist;
+    }
+};
+```
+
+**Parameter guidelines:**
+
+- **`T`** — set higher for larger or rougher search spaces.
+- **`u`** — closer to `1` means slower cooling and better results at the cost of more iterations. The loop runs for `ceil(-log_u(T))` iterations.
+- To target a maximum instead of a minimum, return `-f(s)` from `E()` and negate the final result.
+
+</Accordion>
+
+<Accordion title="Simpson's integration">
+
+Simpson's rule approximates a definite integral by fitting parabolas over consecutive pairs of sub-intervals. It is more accurate than the trapezoidal rule for smooth functions.
+
+**Formula:** divide `[a, b]` into `2n` equal parts of width `h = (b - a) / (2n)`. Then:
+
+$$\int_a^b f(x)\,dx \approx \frac{h}{3}\Bigl(f(x_0) + 4f(x_1) + 2f(x_2) + 4f(x_3) + \cdots + 4f(x_{2n-1}) + f(x_{2n})\Bigr)$$
+
+Interior points alternate between coefficients 4 (odd indices) and 2 (even indices).
+
+**Error bound:** the approximation error is
+
+$$-\frac{1}{90}\left(\frac{b-a}{2}\right)^5 f^{(4)}(\xi)$$
+
+for some `ξ ∈ (a, b)`. The error is proportional to `h⁴` (the symmetry of evaluation points buys an extra order versus the trapezoidal rule).
+
+```cpp
+const int N = 1000 * 1000; // total sub-intervals (must be even)
+
+double simpson_integration(double a, double b) {
+    double h = (b - a) / N;
+    double s = f(a) + f(b); // endpoints have coefficient 1
+    for (int i = 1; i <= N - 1; ++i) {
+        double x = a + h * i;
+        s += f(x) * ((i & 1) ? 4 : 2); // odd: 4, even: 2
+    }
+    s *= h / 3;
+    return s;
+}
+```
+
+**When to use:**
+
+- The function is smooth (continuous fourth derivative) on `[a, b]`.
+- You need a fast, simple numerical answer without closed-form antiderivative.
+- Increase `N` (keeping it even) to trade runtime for precision.
+
+<Tip>
+For adaptive precision, apply Simpson's rule recursively on each sub-interval and sum the results only when the error estimate for that sub-interval falls below the desired tolerance.
+</Tip>
+
+</Accordion>
+
+</AccordionGroup>

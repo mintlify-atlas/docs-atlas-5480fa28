@@ -1,0 +1,415 @@
+---
+title: "Elementary Geometry"
+description: "Core geometric primitives and algorithms: points, vectors, dot and cross products, line representations, segment and circle intersections, tangents, and distance computations."
+---
+
+Elementary geometry provides the building blocks for every computational geometry algorithm. This page covers the foundational primitives — from representing points and computing products to intersecting circles and measuring union lengths.
+
+<AccordionGroup>
+
+<Accordion title="Basic geometry primitives — points, vectors, dot and cross product">
+
+**Problem:** Represent 2D and 3D points as vectors and compute the fundamental products that underpin all geometric reasoning.
+
+**Key insight:** The dot product `a·b = |a||b|cos θ` measures alignment; its sign tells you whether two vectors point in the same general direction. The cross product (or its 2D pseudo-scalar analogue `a×b = ax·by − ay·bx`) measures the signed area of the parallelogram spanned by two vectors and encodes orientation: positive means counter-clockwise, negative means clockwise, zero means collinear.
+
+**Time complexity:** O(1) per operation.
+
+<Note>
+The type alias `ftype` is a placeholder for your numeric type. Use `typedef double ftype;` for floating-point geometry, or `typedef long long ftype;` for exact integer arithmetic when coordinates are integers.
+</Note>
+
+```cpp expandable
+typedef double ftype;  // or long long for exact integer arithmetic
+
+struct point2d {
+    ftype x, y;
+    point2d() {}
+    point2d(ftype x, ftype y): x(x), y(y) {}
+    point2d& operator+=(const point2d &t) { x += t.x; y += t.y; return *this; }
+    point2d& operator-=(const point2d &t) { x -= t.x; y -= t.y; return *this; }
+    point2d& operator*=(ftype t) { x *= t; y *= t; return *this; }
+    point2d& operator/=(ftype t) { x /= t; y /= t; return *this; }
+    point2d operator+(const point2d &t) const { return point2d(*this) += t; }
+    point2d operator-(const point2d &t) const { return point2d(*this) -= t; }
+    point2d operator*(ftype t) const { return point2d(*this) *= t; }
+    point2d operator/(ftype t) const { return point2d(*this) /= t; }
+};
+point2d operator*(ftype a, point2d b) { return b * a; }
+
+// Dot product (2D and 3D)
+ftype dot(point2d a, point2d b) { return a.x * b.x + a.y * b.y; }
+
+// Derived quantities
+ftype norm(point2d a) { return dot(a, a); }
+double abs(point2d a) { return sqrt(norm(a)); }
+double proj(point2d a, point2d b) { return dot(a, b) / abs(b); }
+double angle(point2d a, point2d b) { return acos(dot(a, b) / abs(a) / abs(b)); }
+
+// Cross product — 3D returns a vector, 2D returns the scalar z-component
+point3d cross(point3d a, point3d b) {
+    return point3d(a.y*b.z - a.z*b.y,
+                   a.z*b.x - a.x*b.z,
+                   a.x*b.y - a.y*b.x);
+}
+ftype cross(point2d a, point2d b) { return a.x * b.y - a.y * b.x; }
+
+// Triple product — equals the 3×3 determinant; zero iff a, b, c are coplanar
+ftype triple(point3d a, point3d b, point3d c) { return dot(a, cross(b, c)); }
+
+// Line intersection using parametric + cross-product formulation
+point2d intersect(point2d a1, point2d d1, point2d a2, point2d d2) {
+    return a1 + cross(a2 - a1, d2) / cross(d1, d2) * d1;
+}
+```
+
+</Accordion>
+
+<Accordion title="Line from a segment — equation Ax + By + C = 0">
+
+**Problem:** Given two endpoints P and Q, find the coefficients A, B, C of the line equation passing through the segment.
+
+**Key insight:** Set `A = Py − Qy`, `B = Qx − Px`, `C = −A·Px − B·Py`. These coefficients are integers whenever the endpoints are integers, making exact arithmetic possible. For floating-point inputs, normalise by dividing by `√(A²+B²)` so that A²+B²=1 and C is of the same magnitude as the coordinates, reducing rounding error.
+
+**Time complexity:** O(1).
+
+```cpp
+// Integer form — A, B, C are exact when coordinates are integers
+// A = Py - Qy,  B = Qx - Px,  C = -A*Px - B*Py
+
+// Floating-point form — normalise to improve numerical stability
+double Z = sqrt(A*A + B*B);
+A /= Z;  B /= Z;  C /= Z;
+// Now A^2 + B^2 == 1 and C has the same scale as the input coordinates.
+
+// 3D / higher-dimensional case: use the parametric form
+// All points on the line: p + v*t,  t in R
+// p = one endpoint, v = other endpoint minus p
+```
+
+</Accordion>
+
+<Accordion title="Line–line intersection">
+
+**Problem:** Given two lines as `a1·x + b1·y + c1 = 0` and `a2·x + b2·y + c2 = 0`, find their intersection point or detect parallelism.
+
+**Key insight:** Apply Cramer's rule to the 2×2 linear system. The determinant of the coefficient matrix `a1·b2 − a2·b1` is zero exactly when the lines are parallel. Distinguishing "parallel and distinct" from "coincident" requires checking two additional 2×2 determinants.
+
+**Time complexity:** O(1).
+
+```cpp
+struct pt { double x, y; };
+struct line { double a, b, c; };
+const double EPS = 1e-9;
+
+double det(double a, double b, double c, double d) { return a*d - b*c; }
+
+bool intersect(line m, line n, pt &res) {
+    double zn = det(m.a, m.b, n.a, n.b);
+    if (abs(zn) < EPS) return false;
+    res.x = -det(m.c, m.b, n.c, n.b) / zn;
+    res.y = -det(m.a, m.c, n.a, n.c) / zn;
+    return true;
+}
+
+bool parallel(line m, line n) {
+    return abs(det(m.a, m.b, n.a, n.b)) < EPS;
+}
+
+bool equivalent(line m, line n) {
+    return abs(det(m.a, m.b, n.a, n.b)) < EPS
+        && abs(det(m.a, m.c, n.a, n.c)) < EPS
+        && abs(det(m.b, m.c, n.b, n.c)) < EPS;
+}
+```
+
+</Accordion>
+
+<Accordion title="Check if two segments intersect">
+
+**Problem:** Determine whether two line segments (a,b) and (c,d) share at least one common point, using only integer arithmetic.
+
+**Key insight:** Two segments intersect if and only if (i) they are collinear and their projections on both axes overlap, or (ii) a and b lie on opposite sides of line (c,d) **and** c and d lie on opposite sides of line (a,b). Side is determined by the sign of the cross product, making the whole check exact in integers.
+
+**Time complexity:** O(1).
+
+```cpp
+struct pt {
+    long long x, y;
+    pt() {}
+    pt(long long _x, long long _y) : x(_x), y(_y) {}
+    pt operator-(const pt& p) const { return pt(x - p.x, y - p.y); }
+    long long cross(const pt& p) const { return x * p.y - y * p.x; }
+    long long cross(const pt& a, const pt& b) const { return (a - *this).cross(b - *this); }
+};
+
+int sgn(const long long& x) { return x >= 0 ? x ? 1 : 0 : -1; }
+
+bool inter1(long long a, long long b, long long c, long long d) {
+    if (a > b) swap(a, b);
+    if (c > d) swap(c, d);
+    return max(a, c) <= min(b, d);
+}
+
+bool check_inter(const pt& a, const pt& b, const pt& c, const pt& d) {
+    if (c.cross(a, d) == 0 && c.cross(b, d) == 0)
+        return inter1(a.x, b.x, c.x, d.x) && inter1(a.y, b.y, c.y, d.y);
+    return sgn(a.cross(b, c)) != sgn(a.cross(b, d)) &&
+           sgn(c.cross(d, a)) != sgn(c.cross(d, b));
+}
+```
+
+</Accordion>
+
+<Accordion title="Finding the intersection of two segments">
+
+**Problem:** Compute the actual intersection (empty, a point, or an overlapping sub-segment) of two segments AB and CD.
+
+**Key insight:** Reconstruct the line equations, check parallelism, and then verify the candidate intersection point lies within both segment bounding boxes. For the collinear (overlapping) case, sort endpoints and take the "inner" pair to obtain the overlap interval.
+
+**Time complexity:** O(1).
+
+```cpp expandable
+const double EPS = 1E-9;
+
+struct pt {
+    double x, y;
+    bool operator<(const pt& p) const {
+        return x < p.x - EPS || (abs(x - p.x) < EPS && y < p.y - EPS);
+    }
+};
+
+struct line {
+    double a, b, c;
+    line() {}
+    line(pt p, pt q) {
+        a = p.y - q.y;
+        b = q.x - p.x;
+        c = -a * p.x - b * p.y;
+        double z = sqrt(a*a + b*b);
+        if (abs(z) > EPS) { a /= z; b /= z; c /= z; }
+    }
+    double dist(pt p) const { return a*p.x + b*p.y + c; }
+};
+
+double det(double a, double b, double c, double d) { return a*d - b*c; }
+bool betw(double l, double r, double x) { return min(l,r) <= x+EPS && x <= max(l,r)+EPS; }
+bool intersect_1d(double a, double b, double c, double d) {
+    if (a > b) swap(a, b);
+    if (c > d) swap(c, d);
+    return max(a, c) <= min(b, d) + EPS;
+}
+
+// Returns true if segments [a,b] and [c,d] intersect.
+// The endpoints of the intersection are written to left and right.
+bool intersect(pt a, pt b, pt c, pt d, pt& left, pt& right) {
+    if (!intersect_1d(a.x, b.x, c.x, d.x) || !intersect_1d(a.y, b.y, c.y, d.y))
+        return false;
+    line m(a, b), n(c, d);
+    double zn = det(m.a, m.b, n.a, n.b);
+    if (abs(zn) < EPS) {
+        if (abs(m.dist(c)) > EPS || abs(n.dist(a)) > EPS) return false;
+        if (b < a) swap(a, b);
+        if (d < c) swap(c, d);
+        left = max(a, c);
+        right = min(b, d);
+        return true;
+    } else {
+        left.x = right.x = -det(m.c, m.b, n.c, n.b) / zn;
+        left.y = right.y = -det(m.a, m.c, n.a, n.c) / zn;
+        return betw(a.x, b.x, left.x) && betw(a.y, b.y, left.y) &&
+               betw(c.x, d.x, left.x) && betw(c.y, d.y, left.y);
+    }
+}
+```
+
+</Accordion>
+
+<Accordion title="Circle–line intersection">
+
+**Problem:** Given a circle (centre, radius) and a line `Ax + By + C = 0`, find all intersection points.
+
+**Key insight:** Translate the circle to the origin, then find the foot of the perpendicular from the origin to the line — that is the closest point on the line. Its distance to the origin compared to the radius determines the number of intersections. The two intersection points (when they exist) are obtained by moving along the line direction by `√(r² − d²)`.
+
+**Time complexity:** O(1).
+
+```cpp
+// Circle assumed centred at origin; translate if needed.
+double r, a, b, c; // circle radius and line coefficients
+double x0 = -a*c / (a*a + b*b);
+double y0 = -b*c / (a*a + b*b);
+
+if (c*c > r*r * (a*a + b*b) + EPS) {
+    // no intersection
+} else if (abs(c*c - r*r * (a*a + b*b)) < EPS) {
+    // one tangent point: (x0, y0)
+} else {
+    double d    = r*r - c*c / (a*a + b*b);
+    double mult = sqrt(d / (a*a + b*b));
+    double ax = x0 + b*mult,  ay = y0 - a*mult;
+    double bx = x0 - b*mult,  by = y0 + a*mult;
+    // two intersection points: (ax, ay) and (bx, by)
+}
+```
+
+</Accordion>
+
+<Accordion title="Circle–circle intersection">
+
+**Problem:** Find the intersection points of two circles on the plane.
+
+**Key insight:** Subtract one circle equation from the other to eliminate the quadratic terms, yielding a linear equation `Ax + By + C = 0`. This is exactly the radical axis of the two circles. Intersect it with the first circle using the circle–line algorithm above.
+
+**Time complexity:** O(1).
+
+```cpp
+// Circle 1: x^2 + y^2 = r1^2  (first circle translated to origin)
+// Circle 2: (x - x2)^2 + (y - y2)^2 = r2^2
+//
+// Subtract circle 1 from circle 2:
+//   A = -2*x2,  B = -2*y2,  C = x2^2 + y2^2 + r1^2 - r2^2
+//
+// Special case: coincident centres (x2 == 0 && y2 == 0)
+//   → same radius → infinitely many intersections
+//   → different radius → no intersections
+
+// Then apply the circle-line algorithm with these A, B, C values.
+```
+
+</Accordion>
+
+<Accordion title="Tangents to two circles">
+
+**Problem:** Find all common tangent lines to two circles (up to four tangents).
+
+**Key insight:** A common tangent satisfies `|a·0 + b·0 + c| = r1` and `|a·vx + b·vy + c| = r2` with the normalisation `a² + b² = 1`. Opening the absolute values in all four sign combinations and solving the resulting quadratic gives the tangent lines. We always look for exactly four tangent solutions (degeneracies — tangency, one inside the other — show up as coincident or missing solutions).
+
+**Time complexity:** O(1).
+
+```cpp expandable
+struct pt {
+    double x, y;
+    pt operator-(pt p) { return {x - p.x, y - p.y}; }
+};
+struct circle : pt { double r; };
+struct line { double a, b, c; };
+const double EPS = 1E-9;
+double sqr(double a) { return a * a; }
+
+void tangents(pt c, double r1, double r2, vector<line>& ans) {
+    double r = r2 - r1;
+    double z = sqr(c.x) + sqr(c.y);
+    double d = z - sqr(r);
+    if (d < -EPS) return;
+    d = sqrt(abs(d));
+    line l;
+    l.a = (c.x * r + c.y * d) / z;
+    l.b = (c.y * r - c.x * d) / z;
+    l.c = r1;
+    ans.push_back(l);
+}
+
+// Returns all common tangents between circles a and b.
+vector<line> tangents(circle a, circle b) {
+    vector<line> ans;
+    for (int i = -1; i <= 1; i += 2)
+        for (int j = -1; j <= 1; j += 2)
+            tangents(b - a, a.r * i, b.r * j, ans);
+    for (auto& l : ans)
+        l.c -= l.a * a.x + l.b * a.y;
+    return ans;
+}
+```
+
+</Accordion>
+
+<Accordion title="Length of the union of segments (Klee's algorithm)">
+
+**Problem:** Given n intervals on the number line, find the total length covered by their union.
+
+**Key insight:** Collect all endpoints, label them as "open" or "close", sort them, then sweep left to right maintaining a counter of currently open intervals. The length between consecutive distinct x-values contributes to the answer whenever the counter is positive.
+
+**Time complexity:** O(n log n).
+
+```cpp
+int length_union(const vector<pair<int, int>>& a) {
+    int n = a.size();
+    vector<pair<int, bool>> x(n * 2);
+    for (int i = 0; i < n; i++) {
+        x[i*2]     = {a[i].first,  false}; // opening endpoint
+        x[i*2 + 1] = {a[i].second, true};  // closing endpoint
+    }
+    sort(x.begin(), x.end());
+
+    int result = 0, c = 0;
+    for (int i = 0; i < n * 2; i++) {
+        if (i > 0 && x[i].first > x[i-1].first && c > 0)
+            result += x[i].first - x[i-1].first;
+        if (x[i].second) c--; else c++;
+    }
+    return result;
+}
+```
+
+</Accordion>
+
+<Accordion title="Manhattan distance — farthest pair and MST">
+
+**Problem:** Work efficiently with Manhattan distance `d(p, q) = |xp − xq| + |yp − yq|`, including finding the farthest pair and building the minimum spanning tree.
+
+**Key insight — farthest pair:** Since `|m| + |n| = max(|m+n|, |m−n|)`, the Manhattan distance equals the Chebyshev distance after the 45° rotation `(x, y) → (x+y, y−x)`. To find the farthest pair, enumerate all 2^d sign patterns for each coordinate, maximising `Σ ±xi` independently for each point.
+
+**Key insight — MST:** Only the nearest neighbour in each of the 8 octants needs to be a candidate edge. Use a sweep line sorted by `x+y`, maintaining an active set ordered by `x`, to find these neighbours in O(n log n).
+
+**Time complexity:** O(n·2^d·d) for farthest pair; O(n log n) for MST edges.
+
+```cpp expandable
+// Farthest pair in d dimensions
+long long ans = 0;
+for (int msk = 0; msk < (1 << d); msk++) {
+    long long mx = LLONG_MIN, mn = LLONG_MAX;
+    for (int i = 0; i < n; i++) {
+        long long cur = 0;
+        for (int j = 0; j < d; j++) {
+            if (msk & (1 << j)) cur += p[i][j];
+            else                cur -= p[i][j];
+        }
+        mx = max(mx, cur);
+        mn = min(mn, cur);
+    }
+    ans = max(ans, mx - mn);
+}
+
+// Manhattan MST candidate edges — pass result to Kruskal
+struct point { long long x, y; };
+
+vector<tuple<long long, int, int>> manhattan_mst_edges(vector<point> ps) {
+    vector<int> ids(ps.size());
+    iota(ids.begin(), ids.end(), 0);
+    vector<tuple<long long, int, int>> edges;
+    for (int rot = 0; rot < 4; rot++) {
+        sort(ids.begin(), ids.end(), [&](int i, int j){
+            return (ps[i].x + ps[i].y) < (ps[j].x + ps[j].y);
+        });
+        map<int, int, greater<int>> active; // (x, id)
+        for (auto i : ids) {
+            for (auto it = active.lower_bound(ps[i].x); it != active.end();
+                 active.erase(it++)) {
+                int j = it->second;
+                if (ps[i].x - ps[i].y > ps[j].x - ps[j].y) break;
+                edges.push_back({(ps[i].x - ps[j].x) + (ps[i].y - ps[j].y), i, j});
+            }
+            active[ps[i].x] = i;
+        }
+        for (auto& p : ps) {
+            if (rot & 1) p.x *= -1;
+            else swap(p.x, p.y);
+        }
+    }
+    return edges;
+}
+```
+
+</Accordion>
+
+</AccordionGroup>

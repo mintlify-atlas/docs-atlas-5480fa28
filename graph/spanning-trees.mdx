@@ -1,0 +1,364 @@
+---
+title: Spanning Trees
+description: Algorithms for minimum spanning trees (Prim's, Kruskal's with DSU), counting spanning trees (Kirchhoff's theorem), and lowest common ancestor queries.
+---
+
+Spanning tree algorithms connect all vertices of a graph with minimum total edge weight, while LCA algorithms answer ancestry queries on trees in polylogarithmic time. These techniques appear constantly in network design, tree DP, and path query problems.
+
+<AccordionGroup>
+
+<Accordion title="Prim's MST Algorithm">
+
+**Problem solved:** Find a minimum spanning tree of a weighted undirected connected graph — a spanning tree with minimum total edge weight.
+
+**Key idea:** Grow the MST greedily from a single starting vertex. At each step, add the minimum-weight edge connecting the current MST to an unselected vertex. The dense version tracks the cheapest connection for each unvisited vertex in O(n) per step; the sparse version uses a `set` to find the minimum in O(log n).
+
+**Time complexities:**
+- Dense version: O(n²) — optimal for m ≈ n²
+- Sparse version: O(m log n)
+
+**Contest use cases:**
+- Euclidean MST on point sets (dense version with implicit adjacency)
+- Network construction minimizing total cable length
+- When the graph is given as an adjacency matrix
+
+Dense O(n²) implementation:
+
+```cpp expandable
+int n;
+vector<vector<int>> adj; // adjacency matrix of graph
+const int INF = 1000000000; // weight INF means there is no edge
+
+struct Edge {
+    int w = INF, to = -1;
+};
+
+void prim() {
+    int total_weight = 0;
+    vector<bool> selected(n, false);
+    vector<Edge> min_e(n);
+    min_e[0].w = 0;
+
+    for (int i = 0; i < n; ++i) {
+        int v = -1;
+        for (int j = 0; j < n; ++j) {
+            if (!selected[j] && (v == -1 || min_e[j].w < min_e[v].w))
+                v = j;
+        }
+
+        if (min_e[v].w == INF) {
+            cout << "No MST!" << endl;
+            exit(0);
+        }
+
+        selected[v] = true;
+        total_weight += min_e[v].w;
+        if (min_e[v].to != -1)
+            cout << v << " " << min_e[v].to << endl;
+
+        for (int to = 0; to < n; ++to) {
+            if (adj[v][to] < min_e[to].w)
+                min_e[to] = {adj[v][to], v};
+        }
+    }
+
+    cout << total_weight << endl;
+}
+```
+
+Sparse O(m log n) implementation:
+
+```cpp expandable
+const int INF = 1000000000;
+
+struct Edge {
+    int w = INF, to = -1;
+    bool operator<(Edge const& other) const {
+        return make_pair(w, to) < make_pair(other.w, other.to);
+    }
+};
+
+int n;
+vector<vector<Edge>> adj;
+
+void prim() {
+    int total_weight = 0;
+    vector<Edge> min_e(n);
+    min_e[0].w = 0;
+    set<Edge> q;
+    q.insert({0, 0});
+    vector<bool> selected(n, false);
+    for (int i = 0; i < n; ++i) {
+        if (q.empty()) {
+            cout << "No MST!" << endl;
+            exit(0);
+        }
+
+        int v = q.begin()->to;
+        selected[v] = true;
+        total_weight += q.begin()->w;
+        q.erase(q.begin());
+
+        if (min_e[v].to != -1)
+            cout << v << " " << min_e[v].to << endl;
+
+        for (Edge e : adj[v]) {
+            if (!selected[e.to] && e.w < min_e[e.to].w) {
+                q.erase({min_e[e.to].w, e.to});
+                min_e[e.to] = {e.w, v};
+                q.insert({e.w, e.to});
+            }
+        }
+    }
+
+    cout << total_weight << endl;
+}
+```
+
+</Accordion>
+
+<Accordion title="Kruskal's MST with DSU">
+
+**Problem solved:** Find a minimum spanning tree by sorting all edges and greedily adding them when they connect two different components.
+
+**Key idea:** Sort edges by weight. Use a Disjoint Set Union (DSU) structure to track which component each vertex belongs to. For each edge in sorted order, add it to the MST if its endpoints are in different components (then union them). The DSU with union-by-rank and path compression answers each find/union in near-O(1) time.
+
+**Time complexity:** O(m log n)
+
+**Contest use cases:**
+- Standard MST problems on sparse graphs
+- Offline dynamic connectivity
+- Kruskal's MST tree for path max-weight queries
+
+```cpp expandable
+vector<int> parent, rank;
+
+void make_set(int v) {
+    parent[v] = v;
+    rank[v] = 0;
+}
+
+int find_set(int v) {
+    if (v == parent[v])
+        return v;
+    return parent[v] = find_set(parent[v]);
+}
+
+void union_sets(int a, int b) {
+    a = find_set(a);
+    b = find_set(b);
+    if (a != b) {
+        if (rank[a] < rank[b])
+            swap(a, b);
+        parent[b] = a;
+        if (rank[a] == rank[b])
+            rank[a]++;
+    }
+}
+
+struct Edge {
+    int u, v, weight;
+    bool operator<(Edge const& other) {
+        return weight < other.weight;
+    }
+};
+
+int n;
+vector<Edge> edges;
+
+int cost = 0;
+vector<Edge> result;
+parent.resize(n);
+rank.resize(n);
+for (int i = 0; i < n; i++)
+    make_set(i);
+
+sort(edges.begin(), edges.end());
+
+for (Edge e : edges) {
+    if (find_set(e.u) != find_set(e.v)) {
+        cost += e.weight;
+        result.push_back(e);
+        union_sets(e.u, e.v);
+    }
+}
+```
+
+<Tip>You can stop the loop early once `result.size() == n - 1`, since a spanning tree on n vertices has exactly n-1 edges.</Tip>
+
+</Accordion>
+
+<Accordion title="Kirchhoff's Theorem (Counting Spanning Trees)">
+
+**Problem solved:** Count the number of distinct spanning trees of a connected undirected graph (with possible multiple edges).
+
+**Key idea:** Construct the **Laplacian matrix** L = D − A, where D is the diagonal degree matrix and A is the adjacency matrix. By Kirchhoff's matrix tree theorem, the number of spanning trees equals any cofactor of L — equivalently, the absolute value of the determinant of L with any one row and column removed. Compute this determinant in O(n³) using Gaussian elimination.
+
+**Time complexity:** O(n³)
+
+**Contest use cases:**
+- Counting spanning trees modulo a prime
+- Graph enumeration problems
+- Electrical resistance computation via the matrix-tree connection
+
+```cpp
+// Build L = D - A for the graph, then delete the last row and column.
+// The number of spanning trees = |det(L with row n-1 and col n-1 removed)|
+// Use Gaussian elimination over integers or modular arithmetic.
+//
+// Example: for a complete graph K_n, the answer is n^(n-2) (Cayley's formula).
+```
+
+<Note>To count spanning trees modulo a prime p, perform Gaussian elimination in GF(p). The result is the determinant of the reduced (n-1)×(n-1) Laplacian modulo p.</Note>
+
+</Accordion>
+
+<Accordion title="LCA — Euler Tour + Segment Tree (O(log n) per query)">
+
+**Problem solved:** Given a rooted tree, answer Lowest Common Ancestor (LCA) queries: find the deepest vertex that is an ancestor of both u and v.
+
+**Key idea:** An Euler tour of the tree visits each vertex once when entering and once when backtracking from each child, producing an array of size O(n). The LCA of u and v is the vertex with minimum height appearing in the Euler tour between the first occurrences of u and v. This reduces LCA to a range minimum query (RMQ), answered by a segment tree in O(log n) with O(n) preprocessing.
+
+**Time complexity:** O(n) preprocessing, O(log n) per query
+
+**Contest use cases:**
+- LCA in tree path problems
+- Tree distance queries: dist(u, v) = depth[u] + depth[v] − 2·depth[LCA(u,v)]
+- Reducing LCA to RMQ for sparse table O(1) queries
+
+```cpp expandable
+struct LCA {
+    vector<int> height, euler, first, segtree;
+    vector<bool> visited;
+    int n;
+
+    LCA(vector<vector<int>>& adj, int root = 0) {
+        n = adj.size();
+        height.resize(n);
+        first.resize(n);
+        euler.reserve(n * 2);
+        visited.assign(n, false);
+        dfs(adj, root);
+        int m = euler.size();
+        segtree.resize(m * 4);
+        build(1, 0, m - 1);
+    }
+
+    void dfs(vector<vector<int>>& adj, int node, int h = 0) {
+        visited[node] = true;
+        height[node] = h;
+        first[node] = euler.size();
+        euler.push_back(node);
+        for (auto to : adj[node]) {
+            if (!visited[to]) {
+                dfs(adj, to, h + 1);
+                euler.push_back(node);
+            }
+        }
+    }
+
+    void build(int node, int b, int e) {
+        if (b == e) {
+            segtree[node] = euler[b];
+        } else {
+            int mid = (b + e) / 2;
+            build(node << 1, b, mid);
+            build(node << 1 | 1, mid + 1, e);
+            int l = segtree[node << 1], r = segtree[node << 1 | 1];
+            segtree[node] = (height[l] < height[r]) ? l : r;
+        }
+    }
+
+    int query(int node, int b, int e, int L, int R) {
+        if (b > R || e < L)
+            return -1;
+        if (b >= L && e <= R)
+            return segtree[node];
+        int mid = (b + e) >> 1;
+
+        int left = query(node << 1, b, mid, L, R);
+        int right = query(node << 1 | 1, mid + 1, e, L, R);
+        if (left == -1) return right;
+        if (right == -1) return left;
+        return height[left] < height[right] ? left : right;
+    }
+
+    int lca(int u, int v) {
+        int left = first[u], right = first[v];
+        if (left > right)
+            swap(left, right);
+        return query(1, 0, euler.size() - 1, left, right);
+    }
+};
+```
+
+</Accordion>
+
+<Accordion title="LCA — Binary Lifting (O(log n) per query)">
+
+**Problem solved:** Answer LCA queries using a sparse table of 2^k-th ancestors, supporting both LCA and k-th ancestor queries.
+
+**Key idea:** Precompute `up[v][j]` = the 2^j-th ancestor of vertex `v` for all `j` up to log₂(n). Built during a DFS. To answer `lca(u, v)`: check if one is an ancestor of the other via `tin`/`tout` timestamps. If not, lift `u` up through decreasing powers of 2 until `up[u][0]` is an ancestor of `v` but `u` is not. The answer is `up[u][0]`.
+
+**Time complexity:** O(n log n) preprocessing, O(log n) per query
+
+**Contest use cases:**
+- LCA queries — simpler to code than Euler tour + sparse table
+- K-th ancestor queries (direct use of `up` array)
+- Heavy-Light Decomposition preprocessing
+- Tree path queries combining LCA with prefix sums
+
+```cpp
+int n, l;
+vector<vector<int>> adj;
+
+int timer;
+vector<int> tin, tout;
+vector<vector<int>> up;
+
+void dfs(int v, int p)
+{
+    tin[v] = ++timer;
+    up[v][0] = p;
+    for (int i = 1; i <= l; ++i)
+        up[v][i] = up[up[v][i-1]][i-1];
+
+    for (int u : adj[v]) {
+        if (u != p)
+            dfs(u, v);
+    }
+
+    tout[v] = ++timer;
+}
+
+bool is_ancestor(int u, int v)
+{
+    return tin[u] <= tin[v] && tout[u] >= tout[v];
+}
+
+int lca(int u, int v)
+{
+    if (is_ancestor(u, v))
+        return u;
+    if (is_ancestor(v, u))
+        return v;
+    for (int i = l; i >= 0; --i) {
+        if (!is_ancestor(up[u][i], v))
+            u = up[u][i];
+    }
+    return up[u][0];
+}
+
+void preprocess(int root) {
+    tin.resize(n);
+    tout.resize(n);
+    timer = 0;
+    l = ceil(log2(n));
+    up.assign(n, vector<int>(l + 1));
+    dfs(root, root);
+}
+```
+
+</Accordion>
+
+</AccordionGroup>

@@ -1,0 +1,463 @@
+---
+title: Graph Traversal
+description: Core graph traversal algorithms including BFS, DFS, connected components, bridges, articulation points, and strongly connected components.
+---
+
+Graph traversal algorithms form the foundation of almost every graph problem in competitive programming. This page covers the essential traversal techniques, each building on DFS or BFS to extract structural information from a graph in linear time.
+
+<AccordionGroup>
+
+<Accordion title="Breadth-First Search (BFS)">
+
+**Problem solved:** Find shortest paths (by edge count) from a source vertex to all other vertices in an unweighted graph.
+
+**Key idea:** BFS explores vertices layer by layer, always processing the closest unvisited vertex next. A queue ensures vertices are visited in non-decreasing order of distance from the source. The distance array `d[]` and predecessor array `p[]` together allow path reconstruction.
+
+**Time complexity:** O(n + m)
+
+**Contest use cases:**
+- Shortest path in unweighted graphs (grids, state-space search)
+- Multi-source BFS (start from all sources simultaneously)
+- Finding the shortest cycle in an unweighted directed graph
+- 0-1 BFS extension for graphs with edge weights 0 or 1
+
+```cpp
+vector<vector<int>> adj;  // adjacency list representation
+int n; // number of nodes
+int s; // source vertex
+
+queue<int> q;
+vector<bool> used(n);
+vector<int> d(n), p(n);
+
+q.push(s);
+used[s] = true;
+p[s] = -1;
+while (!q.empty()) {
+    int v = q.front();
+    q.pop();
+    for (int u : adj[v]) {
+        if (!used[u]) {
+            used[u] = true;
+            q.push(u);
+            d[u] = d[v] + 1;
+            p[u] = v;
+        }
+    }
+}
+```
+
+To reconstruct the shortest path to vertex `u`:
+
+```cpp
+if (!used[u]) {
+    cout << "No path!";
+} else {
+    vector<int> path;
+    for (int v = u; v != -1; v = p[v])
+        path.push_back(v);
+    reverse(path.begin(), path.end());
+    cout << "Path: ";
+    for (int v : path)
+        cout << v << " ";
+}
+```
+
+</Accordion>
+
+<Accordion title="Depth-First Search (DFS)">
+
+**Problem solved:** Traverse all vertices reachable from a source, classify edges, and record entry/exit timestamps for structural queries.
+
+**Key idea:** DFS dives as deep as possible before backtracking. Entry time `time_in[v]` and exit time `time_out[v]` enable O(1) ancestor queries: `v` is an ancestor of `u` if and only if `time_in[v] <= time_in[u]` and `time_out[v] >= time_out[u]`. Vertex colors (0 = unvisited, 1 = in-progress, 2 = finished) classify back edges, which indicate cycles.
+
+**Time complexity:** O(n + m)
+
+**Contest use cases:**
+- Topological sorting (reverse exit order)
+- Cycle detection via back edges
+- Computing LCA, subtree sizes, and DFS trees
+- Finding bridges and articulation points
+
+Simple DFS:
+
+```cpp
+vector<vector<int>> adj; // graph represented as an adjacency list
+int n; // number of vertices
+
+vector<bool> visited;
+
+void dfs(int v) {
+    visited[v] = true;
+    for (int u : adj[v]) {
+        if (!visited[u])
+            dfs(u);
+    }
+}
+```
+
+DFS with timestamps and coloring:
+
+```cpp
+vector<vector<int>> adj; // graph represented as an adjacency list
+int n; // number of vertices
+
+vector<int> color;
+
+vector<int> time_in, time_out;
+int dfs_timer = 0;
+
+void dfs(int v) {
+    time_in[v] = dfs_timer++;
+    color[v] = 1;
+    for (int u : adj[v])
+        if (color[u] == 0)
+            dfs(u);
+    color[v] = 2;
+    time_out[v] = dfs_timer++;
+}
+```
+
+</Accordion>
+
+<Accordion title="Connected Components">
+
+**Problem solved:** Partition an undirected graph into its connected components — groups of vertices where every pair is mutually reachable.
+
+**Key idea:** Run a series of DFS (or BFS) passes. Each new pass from an unvisited vertex discovers exactly one new component. The `used[]` array is never reset between passes, so total work remains O(n + m).
+
+**Time complexity:** O(n + m)
+
+**Contest use cases:**
+- Counting islands in grid problems
+- Detecting isolated subgraphs before further processing
+- Checking graph connectivity
+
+```cpp
+int n;
+vector<vector<int>> adj;
+vector<bool> used;
+vector<int> comp;
+
+void dfs(int v) {
+    used[v] = true;
+    comp.push_back(v);
+    for (int u : adj[v]) {
+        if (!used[u])
+            dfs(u);
+    }
+}
+
+void find_comps() {
+    used.assign(n, false);
+    for (int v = 0; v < n; ++v) {
+        if (!used[v]) {
+            comp.clear();
+            dfs(v);
+            cout << "Component:";
+            for (int u : comp)
+                cout << ' ' << u;
+            cout << endl;
+        }
+    }
+}
+```
+
+<Note>For large graphs, use the iterative version below to avoid stack overflow on deep recursion.</Note>
+
+```cpp expandable
+int n;
+vector<vector<int>> adj;
+vector<bool> used;
+vector<int> comp;
+
+void dfs(int v) {
+    stack<int> st;
+    st.push(v);
+
+    while (!st.empty()) {
+        int curr = st.top();
+        st.pop();
+        if (!used[curr]) {
+            used[curr] = true;
+            comp.push_back(curr);
+            for (int i = adj[curr].size() - 1; i >= 0; i--) {
+                st.push(adj[curr][i]);
+            }
+        }
+    }
+}
+
+void find_comps() {
+    used.assign(n, false);
+    for (int v = 0; v < n; ++v) {
+        if (!used[v]) {
+            comp.clear();
+            dfs(v);
+            cout << "Component:";
+            for (int u : comp)
+                cout << ' ' << u;
+            cout << endl;
+        }
+    }
+}
+```
+
+</Accordion>
+
+<Accordion title="Bridge Finding">
+
+**Problem solved:** Find all bridges — edges whose removal increases the number of connected components in an undirected graph.
+
+**Key idea:** During DFS, track `tin[v]` (entry time) and `low[v]` (the earliest entry time reachable from the subtree of `v` via a single back edge). An edge `(v, to)` is a bridge if and only if `low[to] > tin[v]`, meaning no back edge from `to`'s subtree reaches `v` or above.
+
+**Time complexity:** O(n + m)
+
+**Contest use cases:**
+- Network reliability: identifying critical connections
+- Biconnected component decomposition
+- Road network analysis
+
+```cpp expandable
+void IS_BRIDGE(int v, int to); // some function to process the found bridge
+int n; // number of nodes
+vector<vector<int>> adj; // adjacency list of graph
+
+vector<bool> visited;
+vector<int> tin, low;
+int timer;
+
+void dfs(int v, int p = -1) {
+    visited[v] = true;
+    tin[v] = low[v] = timer++;
+    bool parent_skipped = false;
+    for (int to : adj[v]) {
+        if (to == p && !parent_skipped) {
+            parent_skipped = true;
+            continue;
+        }
+        if (visited[to]) {
+            low[v] = min(low[v], tin[to]);
+        } else {
+            dfs(to, v);
+            low[v] = min(low[v], low[to]);
+            if (low[to] > tin[v])
+                IS_BRIDGE(v, to);
+        }
+    }
+}
+
+void find_bridges() {
+    timer = 0;
+    visited.assign(n, false);
+    tin.assign(n, -1);
+    low.assign(n, -1);
+    for (int i = 0; i < n; ++i) {
+        if (!visited[i])
+            dfs(i);
+    }
+}
+```
+
+</Accordion>
+
+<Accordion title="Articulation Points (Cut Vertices)">
+
+**Problem solved:** Find all articulation points — vertices whose removal increases the number of connected components in an undirected graph.
+
+**Key idea:** Same `tin`/`low` machinery as bridge finding. A non-root vertex `v` is an articulation point if it has a child `to` with `low[to] >= tin[v]`, meaning no back edge from `to`'s subtree bypasses `v`. The root is a special case: it is an articulation point only if it has more than one child in the DFS tree.
+
+**Time complexity:** O(n + m)
+
+**Contest use cases:**
+- Network vulnerability analysis
+- Biconnected component decomposition
+- Vertex connectivity problems
+
+```cpp expandable
+int n; // number of nodes
+vector<vector<int>> adj; // adjacency list of graph
+
+vector<bool> visited;
+vector<int> tin, low;
+int timer;
+
+void dfs(int v, int p = -1) {
+    visited[v] = true;
+    tin[v] = low[v] = timer++;
+    int children = 0;
+    for (int to : adj[v]) {
+        if (to == p) continue;
+        if (visited[to]) {
+            low[v] = min(low[v], tin[to]);
+        } else {
+            dfs(to, v);
+            low[v] = min(low[v], low[to]);
+            if (low[to] >= tin[v] && p != -1)
+                IS_CUTPOINT(v);
+            ++children;
+        }
+    }
+    if (p == -1 && children > 1)
+        IS_CUTPOINT(v);
+}
+
+void find_cutpoints() {
+    timer = 0;
+    visited.assign(n, false);
+    tin.assign(n, -1);
+    low.assign(n, -1);
+    for (int i = 0; i < n; ++i) {
+        if (!visited[i])
+            dfs(i);
+    }
+}
+```
+
+</Accordion>
+
+<Accordion title="Strongly Connected Components (Kosaraju's and Tarjan's)">
+
+**Problem solved:** Decompose a directed graph into its strongly connected components (SCCs) — maximal subsets where every vertex can reach every other vertex.
+
+**Key idea — Kosaraju's algorithm:** Run DFS on the original graph to compute exit-time order. Build the transpose graph (reverse all edges). Run DFS on the transpose in reverse exit-time order; each DFS tree is one SCC. Runs in O(n + m).
+
+**Key idea — Tarjan's algorithm:** A single DFS pass using `t_in`/`t_low` values and a stack of unclaimed vertices. A vertex is an SCC root when `t_low[v] == t_in[v]`; all stack elements above it form the SCC. Also O(n + m).
+
+**Contest use cases:**
+- Condensation DAG (SCCs become nodes, enabling DP on DAGs)
+- 2-SAT (check if `x` and `¬x` are in the same SCC)
+- Reachability queries on directed graphs
+
+**Kosaraju's implementation:**
+
+```cpp expandable
+vector<bool> visited; // keeps track of which vertices are already visited
+
+// runs depth first search starting at vertex v.
+// each visited vertex is appended to the output vector when dfs leaves it.
+void dfs(int v, vector<vector<int>> const& adj, vector<int>& output) {
+    visited[v] = true;
+    for (auto u : adj[v])
+        if (!visited[u])
+            dfs(u, adj, output);
+    output.push_back(v);
+}
+
+// input: adj -- adjacency list of G
+// output: components -- the strongly connected components in G
+// output: adj_cond -- adjacency list of G^SCC (by root vertices)
+void strongly_connected_components(vector<vector<int>> const& adj,
+                                  vector<vector<int>>& components,
+                                  vector<vector<int>>& adj_cond) {
+    int n = adj.size();
+    components.clear(), adj_cond.clear();
+
+    vector<int> order; // will be a sorted list of G's vertices by exit time
+
+    visited.assign(n, false);
+
+    // first series of depth first searches
+    for (int i = 0; i < n; i++)
+        if (!visited[i])
+            dfs(i, adj, order);
+
+    // create adjacency list of G^T
+    vector<vector<int>> adj_rev(n);
+    for (int v = 0; v < n; v++)
+        for (int u : adj[v])
+            adj_rev[u].push_back(v);
+
+    visited.assign(n, false);
+    reverse(order.begin(), order.end());
+
+    vector<int> roots(n, 0); // gives the root vertex of a vertex's SCC
+
+    // second series of depth first searches
+    for (auto v : order)
+        if (!visited[v]) {
+            std::vector<int> component;
+            dfs(v, adj_rev, component);
+            components.push_back(component);
+            int root = *component.begin();
+            for (auto u : component)
+                roots[u] = root;
+        }
+
+    // add edges to condensation graph
+    adj_cond.assign(n, {});
+    for (int v = 0; v < n; v++)
+        for (auto u : adj[v])
+            if (roots[v] != roots[u])
+                adj_cond[roots[v]].push_back(roots[u]);
+}
+```
+
+**Tarjan's implementation:**
+
+```cpp expandable
+vector<int> st;    // stack holding the unclaimed vertices
+vector<int> roots; // keeps track of the SCC roots of the vertices
+int timer;         // dfs timestamp counter
+vector<int> t_in;  // keeps track of the dfs timestamp of the vertices
+vector<int> t_low; // keeps track of the lowest t_in of unclaimed vertices
+                   // reachable in the subtree
+
+void dfs(int v, vector<vector<int>> const& adj, vector<vector<int>>& components) {
+    t_low[v] = t_in[v] = timer++;
+    st.push_back(v);
+
+    for (auto u : adj[v]) {
+        if (t_in[u] == -1) { // tree-edge
+            dfs(u, adj, components);
+            t_low[v] = min(t_low[v], t_low[u]);
+        } else if (roots[u] == -1) { // back-edge, cross-edge or forward-edge to unclaimed vertex
+            t_low[v] = min(t_low[v], t_in[u]);
+        }
+    }
+
+    if (t_low[v] == t_in[v]) { // vertex is a root
+        components.push_back({v});
+        while (true) {
+            int u = st.back();
+            st.pop_back();
+            roots[u] = v;
+            if (u == v)
+                break;
+            components.back().push_back(u);
+        }
+    }
+}
+
+void strongly_connected_components(vector<vector<int>> const& adj,
+                                   vector<vector<int>>& components,
+                                   vector<vector<int>>& adj_cond) {
+    components.clear();
+    adj_cond.clear();
+
+    int n = adj.size();
+
+    st.clear();
+    roots.assign(n, -1);
+    timer = 0;
+    t_in.assign(n, -1);
+    t_low.assign(n, -1);
+
+    for (int v = 0; v < n; v++) {
+        if (t_in[v] == -1) {
+            dfs(v, adj, components);
+        }
+    }
+
+    adj_cond.assign(n, {});
+    for (int v = 0; v < n; v++) {
+        for (auto u : adj[v])
+            if (roots[v] != roots[u])
+                adj_cond[roots[v]].push_back(roots[u]);
+    }
+}
+```
+
+</Accordion>
+
+</AccordionGroup>

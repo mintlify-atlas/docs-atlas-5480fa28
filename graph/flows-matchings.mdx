@@ -1,0 +1,428 @@
+---
+title: Flows and Matchings
+description: Network flow algorithms (Edmonds-Karp, Dinic's, min-cost flow) and matching algorithms (bipartite check, Kuhn's algorithm, Hungarian algorithm).
+---
+
+Flow and matching algorithms solve resource allocation, scheduling, and graph-theoretic problems. Maximum flow answers how much can be sent through a network; matching answers how to pair up vertices optimally; minimum-cost flow combines both objectives.
+
+<AccordionGroup>
+
+<Accordion title="Ford-Fulkerson / Edmonds-Karp (Maximum Flow)">
+
+**Problem solved:** Find the maximum flow from a source `s` to a sink `t` in a directed capacity network.
+
+**Key idea:** The Ford-Fulkerson method repeatedly finds augmenting paths in the residual network (where each edge `(u, v)` gains a reverse edge with capacity equal to current flow) and pushes flow along them until no augmenting path exists. Edmonds-Karp uses BFS to always find the shortest augmenting path, guaranteeing termination and a complexity independent of flow magnitude. The max-flow min-cut theorem guarantees the result is optimal.
+
+**Time complexity:** O(VE²)
+
+**Contest use cases:**
+- Maximum bipartite matching (reduce to flow)
+- Network connectivity and min-cut
+- Project selection / closure problems
+- Systems where supply equals demand
+
+```cpp expandable
+int n;
+vector<vector<int>> capacity;
+vector<vector<int>> adj;
+
+int bfs(int s, int t, vector<int>& parent) {
+    fill(parent.begin(), parent.end(), -1);
+    parent[s] = -2;
+    queue<pair<int, int>> q;
+    q.push({s, INT_MAX});
+
+    while (!q.empty()) {
+        int cur = q.front().first;
+        int flow = q.front().second;
+        q.pop();
+
+        for (int next : adj[cur]) {
+            if (parent[next] == -1 && capacity[cur][next]) {
+                parent[next] = cur;
+                int new_flow = min(flow, capacity[cur][next]);
+                if (next == t)
+                    return new_flow;
+                q.push({next, new_flow});
+            }
+        }
+    }
+
+    return 0;
+}
+
+int maxflow(int s, int t) {
+    int flow = 0;
+    vector<int> parent(n);
+    int new_flow;
+
+    while (new_flow = bfs(s, t, parent)) {
+        flow += new_flow;
+        int cur = t;
+        while (cur != s) {
+            int prev = parent[cur];
+            capacity[prev][cur] -= new_flow;
+            capacity[cur][prev] += new_flow;
+            cur = prev;
+        }
+    }
+
+    return flow;
+}
+```
+
+</Accordion>
+
+<Accordion title="Dinic's Algorithm (Maximum Flow)">
+
+**Problem solved:** Maximum flow, significantly faster than Edmonds-Karp in practice and on unit-capacity networks.
+
+**Key idea:** Build a **layered network** from the residual graph using BFS (only keep edges that go from level `L` to level `L+1`). Find a **blocking flow** in the layered network using DFS with a current-edge pointer (advancing the pointer permanently avoids re-visiting dead-end edges). Repeat until `t` is unreachable. The distance from `s` to `t` strictly increases each phase, giving fewer than V phases.
+
+**Time complexities:**
+- General: O(V²E)
+- Unit-capacity networks: O(E√V) — crucial for bipartite matching
+- Unit networks (one in/out edge per non-terminal vertex): O(E√V)
+
+**Contest use cases:**
+- Maximum bipartite matching: O(E√V) on unit networks
+- All flow problems where Edmonds-Karp is too slow
+- Flow decomposition
+
+```cpp expandable
+struct FlowEdge {
+    int v, u;
+    long long cap, flow = 0;
+    FlowEdge(int v, int u, long long cap) : v(v), u(u), cap(cap) {}
+};
+
+struct Dinic {
+    const long long flow_inf = 1e18;
+    vector<FlowEdge> edges;
+    vector<vector<int>> adj;
+    int n, m = 0;
+    int s, t;
+    vector<int> level, ptr;
+    queue<int> q;
+
+    Dinic(int n, int s, int t) : n(n), s(s), t(t) {
+        adj.resize(n);
+        level.resize(n);
+        ptr.resize(n);
+    }
+
+    void add_edge(int v, int u, long long cap) {
+        edges.emplace_back(v, u, cap);
+        edges.emplace_back(u, v, 0);
+        adj[v].push_back(m);
+        adj[u].push_back(m + 1);
+        m += 2;
+    }
+
+    bool bfs() {
+        while (!q.empty()) {
+            int v = q.front();
+            q.pop();
+            for (int id : adj[v]) {
+                if (edges[id].cap == edges[id].flow)
+                    continue;
+                if (level[edges[id].u] != -1)
+                    continue;
+                level[edges[id].u] = level[v] + 1;
+                q.push(edges[id].u);
+            }
+        }
+        return level[t] != -1;
+    }
+
+    long long dfs(int v, long long pushed) {
+        if (pushed == 0)
+            return 0;
+        if (v == t)
+            return pushed;
+        for (int& cid = ptr[v]; cid < (int)adj[v].size(); cid++) {
+            int id = adj[v][cid];
+            int u = edges[id].u;
+            if (level[v] + 1 != level[u])
+                continue;
+            long long tr = dfs(u, min(pushed, edges[id].cap - edges[id].flow));
+            if (tr == 0)
+                continue;
+            edges[id].flow += tr;
+            edges[id ^ 1].flow -= tr;
+            return tr;
+        }
+        return 0;
+    }
+
+    long long flow() {
+        long long f = 0;
+        while (true) {
+            fill(level.begin(), level.end(), -1);
+            level[s] = 0;
+            q.push(s);
+            if (!bfs())
+                break;
+            fill(ptr.begin(), ptr.end(), 0);
+            while (long long pushed = dfs(s, flow_inf)) {
+                f += pushed;
+            }
+        }
+        return f;
+    }
+};
+```
+
+</Accordion>
+
+<Accordion title="Minimum-Cost Flow">
+
+**Problem solved:** Among all flows of a given total quantity K from source to sink, find the one with minimum total cost, where each edge has both a capacity and a per-unit cost.
+
+**Key idea:** Successive shortest path algorithm — repeatedly find the shortest (cheapest) augmenting path in the residual graph (using SPFA or Dijkstra with potentials) and push as much flow along it as possible, until the flow reaches K or no augmenting path exists. Reverse edges get negative cost. When K is infinity, the result is the minimum-cost maximum flow.
+
+**Time complexity:** O(F · nm) with SPFA (F = flow value); O(mn + Fm log n) with Dijkstra + potentials
+
+**Contest use cases:**
+- Assignment problems (minimize cost of pairing)
+- Transportation problems
+- Min-cost bipartite matching
+- Scheduling with costs
+
+```cpp expandable
+struct Edge
+{
+    int from, to, capacity, cost;
+};
+
+vector<vector<int>> adj, cost, capacity;
+
+const int INF = 1e9;
+
+void shortest_paths(int n, int v0, vector<int>& d, vector<int>& p) {
+    d.assign(n, INF);
+    d[v0] = 0;
+    vector<bool> inq(n, false);
+    queue<int> q;
+    q.push(v0);
+    p.assign(n, -1);
+
+    while (!q.empty()) {
+        int u = q.front();
+        q.pop();
+        inq[u] = false;
+        for (int v : adj[u]) {
+            if (capacity[u][v] > 0 && d[v] > d[u] + cost[u][v]) {
+                d[v] = d[u] + cost[u][v];
+                p[v] = u;
+                if (!inq[v]) {
+                    inq[v] = true;
+                    q.push(v);
+                }
+            }
+        }
+    }
+}
+
+int min_cost_flow(int N, vector<Edge> edges, int K, int s, int t) {
+    adj.assign(N, vector<int>());
+    cost.assign(N, vector<int>(N, 0));
+    capacity.assign(N, vector<int>(N, 0));
+    for (Edge e : edges) {
+        adj[e.from].push_back(e.to);
+        adj[e.to].push_back(e.from);
+        cost[e.from][e.to] = e.cost;
+        cost[e.to][e.from] = -e.cost;
+        capacity[e.from][e.to] = e.capacity;
+    }
+
+    int flow = 0;
+    int cost = 0;
+    vector<int> d, p;
+    while (flow < K) {
+        shortest_paths(N, s, d, p);
+        if (d[t] == INF)
+            break;
+
+        // find max flow on that path
+        int f = K - flow;
+        int cur = t;
+        while (cur != s) {
+            f = min(f, capacity[p[cur]][cur]);
+            cur = p[cur];
+        }
+
+        // apply flow
+        flow += f;
+        cost += f * d[t];
+        cur = t;
+        while (cur != s) {
+            capacity[p[cur]][cur] -= f;
+            capacity[cur][p[cur]] += f;
+            cur = p[cur];
+        }
+    }
+
+    if (flow < K)
+        return -1;
+    else
+        return cost;
+}
+```
+
+</Accordion>
+
+<Accordion title="Bipartite Check">
+
+**Problem solved:** Determine whether an undirected graph is bipartite — that is, whether its vertices can be 2-colored such that every edge connects vertices of different colors.
+
+**Key idea:** A graph is bipartite if and only if it contains no odd-length cycles, which is equivalent to being 2-colorable. Run BFS from each unvisited vertex, assigning alternating colors (0 and 1). If a neighbor already has the same color as the current vertex, the graph is not bipartite.
+
+**Time complexity:** O(n + m)
+
+**Contest use cases:**
+- Prerequisite check before running bipartite matching
+- Detecting odd cycles in graphs
+- 2-coloring grid/constraint problems
+- Checking if a graph can be split into two independent sets
+
+```cpp
+int n;
+vector<vector<int>> adj;
+
+vector<int> side(n, -1);
+bool is_bipartite = true;
+queue<int> q;
+for (int st = 0; st < n; ++st) {
+    if (side[st] == -1) {
+        q.push(st);
+        side[st] = 0;
+        while (!q.empty()) {
+            int v = q.front();
+            q.pop();
+            for (int u : adj[v]) {
+                if (side[u] == -1) {
+                    side[u] = side[v] ^ 1;
+                    q.push(u);
+                } else {
+                    is_bipartite &= side[u] != side[v];
+                }
+            }
+        }
+    }
+}
+
+cout << (is_bipartite ? "YES" : "NO") << endl;
+```
+
+</Accordion>
+
+<Accordion title="Kuhn's Algorithm (Maximum Bipartite Matching)">
+
+**Problem solved:** Find the maximum matching in a bipartite graph — the largest set of edges such that no two share a vertex.
+
+**Key idea:** Based on Berge's lemma: a matching is maximum if and only if no augmenting path exists (an alternating path starting and ending at unmatched vertices). For each unmatched vertex in the left part, run a DFS that tries to find an augmenting path. If the neighbor `to` is unmatched, match it directly; if it is matched to `p`, recursively try to re-match `p` to free up `to`. The `used[]` array prevents revisiting vertices within a single DFS run.
+
+**Time complexity:** O(nm) — in practice much faster with the greedy initialization heuristic
+
+**Contest use cases:**
+- Maximum bipartite matching
+- Minimum vertex cover in bipartite graphs (König's theorem: size = max matching)
+- Maximum independent set in bipartite graphs (size = n − max matching)
+- Task assignment problems
+
+```cpp
+int n, k;
+vector<vector<int>> g;
+vector<int> mt;
+vector<bool> used;
+
+bool try_kuhn(int v) {
+    if (used[v])
+        return false;
+    used[v] = true;
+    for (int to : g[v]) {
+        if (mt[to] == -1 || try_kuhn(mt[to])) {
+            mt[to] = v;
+            return true;
+        }
+    }
+    return false;
+}
+
+int main() {
+    //... reading the graph ...
+
+    mt.assign(k, -1);
+    for (int v = 0; v < n; ++v) {
+        used.assign(n, false);
+        try_kuhn(v);
+    }
+
+    for (int i = 0; i < k; ++i)
+        if (mt[i] != -1)
+            printf("%d %d\n", mt[i] + 1, i + 1);
+}
+```
+
+<Tip>Speed up Kuhn's algorithm significantly by first computing a greedy matching (for each left vertex, immediately match it to any available right neighbor), then only running the DFS for unmatched vertices.</Tip>
+
+</Accordion>
+
+<Accordion title="Hungarian Algorithm (Assignment Problem)">
+
+**Problem solved:** Given an n×n cost matrix A, find a permutation p minimizing Σ A[i][p[i]] — the minimum-weight perfect matching in a complete bipartite graph.
+
+**Key idea:** Maintain potentials u[i] and v[j] (dual variables) satisfying u[i] + v[j] ≤ A[i][j]. An edge is "tight" (rigid) when equality holds. Grow the matching only along tight edges. When no augmenting path exists in the tight subgraph, compute Δ = min over reachable i, non-visited j of (A[i][j] − u[i] − v[j]) and update potentials, making at least one new edge tight. Repeat until a perfect matching is found. The O(n³) version processes rows one at a time, maintaining auxiliary `minv[]` arrays for O(n²) work per row.
+
+**Time complexity:** O(n³) — for the n×m rectangular case: O(n²m)
+
+**Contest use cases:**
+- Optimal job-worker assignment
+- Minimum-cost perfect matching in complete bipartite graphs
+- Detecting moving objects (minimizing total displacement)
+
+```cpp expandable
+vector<int> u(n + 1), v(m + 1), p(m + 1), way(m + 1);
+for (int i = 1; i <= n; ++i) {
+    p[0] = i;
+    int j0 = 0;
+    vector<int> minv(m + 1, INF);
+    vector<bool> used(m + 1, false);
+    do {
+        used[j0] = true;
+        int i0 = p[j0], delta = INF, j1;
+        for (int j = 1; j <= m; ++j)
+            if (!used[j]) {
+                int cur = A[i0][j] - u[i0] - v[j];
+                if (cur < minv[j])
+                    minv[j] = cur, way[j] = j0;
+                if (minv[j] < delta)
+                    delta = minv[j], j1 = j;
+            }
+        for (int j = 0; j <= m; ++j)
+            if (used[j])
+                u[p[j]] += delta, v[j] -= delta;
+            else
+                minv[j] -= delta;
+        j0 = j1;
+    } while (p[j0] != 0);
+    do {
+        int j1 = way[j0];
+        p[j0] = p[j1];
+        j0 = j1;
+    } while (j0);
+}
+
+// Recover the assignment:
+vector<int> ans(n + 1);
+for (int j = 1; j <= m; ++j)
+    ans[p[j]] = j;
+
+// Total cost:
+int cost = -v[0];
+```
+
+</Accordion>
+
+</AccordionGroup>

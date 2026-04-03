@@ -1,0 +1,562 @@
+---
+title: Advanced Graph Algorithms
+description: Advanced techniques including topological sort, 2-SAT, Heavy-Light Decomposition, Centroid Decomposition, Eulerian paths, and cycle detection.
+---
+
+These algorithms handle more complex structural queries and problems on graphs and trees. Heavy-Light Decomposition and Centroid Decomposition are the two primary divide-and-conquer techniques on trees, enabling O(log² n) path queries. Topological sort and 2-SAT underpin DAG-based DP and constraint satisfaction. Eulerian path and cycle detection complete the toolkit for structural graph analysis.
+
+<AccordionGroup>
+
+<Accordion title="Topological Sort">
+
+**Problem solved:** Given a directed acyclic graph (DAG), order all vertices so that every edge points from earlier to later in the ordering.
+
+**Key idea:** Run DFS on the graph. When a vertex finishes (all reachable descendants have been visited), append it to the result. The reversed finish-time order is a valid topological order, because any edge `(u, v)` causes `v` to finish before `u`, so `u` appears before `v` in the reversed list.
+
+**Time complexity:** O(n + m)
+
+**Contest use cases:**
+- DAG shortest/longest path (process vertices in topological order)
+- Dependency resolution and task scheduling
+- Determining variable ordering in constraint systems
+- Foundation for Kosaraju's SCC algorithm (Step 1)
+
+```cpp
+int n; // number of vertices
+vector<vector<int>> adj; // adjacency list of graph
+vector<bool> visited;
+vector<int> ans;
+
+void dfs(int v) {
+    visited[v] = true;
+    for (int u : adj[v]) {
+        if (!visited[u]) {
+            dfs(u);
+        }
+    }
+    ans.push_back(v);
+}
+
+void topological_sort() {
+    visited.assign(n, false);
+    ans.clear();
+    for (int i = 0; i < n; ++i) {
+        if (!visited[i]) {
+            dfs(i);
+        }
+    }
+    reverse(ans.begin(), ans.end());
+}
+```
+
+<Note>If the graph contains a cycle, a topological order does not exist. Use the cycle detection algorithm to check first, or detect cycles during the DFS by tracking in-progress vertices (gray coloring).</Note>
+
+</Accordion>
+
+<Accordion title="2-SAT">
+
+**Problem solved:** Given a Boolean formula in 2-CNF (every clause has exactly two literals), determine whether it is satisfiable and, if so, produce a satisfying assignment.
+
+**Key idea:** Each clause `(a ∨ b)` is equivalent to two implications: `¬a ⇒ b` and `¬b ⇒ a`. Build an implication graph with 2n vertices (one for each variable and its negation). The formula is satisfiable if and only if no variable `x` is in the same SCC as `¬x`. Assign `x = true` if the SCC index of `x` is greater than the SCC index of `¬x` in topological order (later SCCs in topological order get assigned true).
+
+**Time complexity:** O(n + m) using Kosaraju's or Tarjan's SCC
+
+**Contest use cases:**
+- Constraint satisfaction with binary choices
+- Circuit satisfiability
+- Coloring, scheduling, and assignment problems with conflicting constraints
+
+```cpp expandable
+struct TwoSatSolver {
+    int n_vars;
+    int n_vertices;
+    vector<vector<int>> adj, adj_t;
+    vector<bool> used;
+    vector<int> order, comp;
+    vector<bool> assignment;
+
+    TwoSatSolver(int _n_vars) : n_vars(_n_vars), n_vertices(2 * n_vars), adj(n_vertices), adj_t(n_vertices), used(n_vertices), order(), comp(n_vertices, -1), assignment(n_vars) {
+        order.reserve(n_vertices);
+    }
+    void dfs1(int v) {
+        used[v] = true;
+        for (int u : adj[v]) {
+            if (!used[u])
+                dfs1(u);
+        }
+        order.push_back(v);
+    }
+
+    void dfs2(int v, int cl) {
+        comp[v] = cl;
+        for (int u : adj_t[v]) {
+            if (comp[u] == -1)
+                dfs2(u, cl);
+        }
+    }
+
+    bool solve_2SAT() {
+        order.clear();
+        used.assign(n_vertices, false);
+        for (int i = 0; i < n_vertices; ++i) {
+            if (!used[i])
+                dfs1(i);
+        }
+
+        comp.assign(n_vertices, -1);
+        for (int i = 0, j = 0; i < n_vertices; ++i) {
+            int v = order[n_vertices - i - 1];
+            if (comp[v] == -1)
+                dfs2(v, j++);
+        }
+
+        assignment.assign(n_vars, false);
+        for (int i = 0; i < n_vertices; i += 2) {
+            if (comp[i] == comp[i + 1])
+                return false;
+            assignment[i / 2] = comp[i] > comp[i + 1];
+        }
+        return true;
+    }
+
+    void add_disjunction(int a, bool na, int b, bool nb) {
+        // na and nb signify whether a and b are to be negated
+        a = 2 * a ^ na;
+        b = 2 * b ^ nb;
+        int neg_a = a ^ 1;
+        int neg_b = b ^ 1;
+        adj[neg_a].push_back(b);
+        adj[neg_b].push_back(a);
+        adj_t[b].push_back(neg_a);
+        adj_t[a].push_back(neg_b);
+    }
+};
+```
+
+Vertices `2k` and `2k+1` represent variable `k` and its negation respectively. Call `add_disjunction(a, na, b, nb)` for each clause, then `solve_2SAT()` to check satisfiability and populate `assignment[]`.
+
+</Accordion>
+
+<Accordion title="Heavy-Light Decomposition (HLD)">
+
+**Problem solved:** Answer path queries on trees (e.g., maximum value or sum on a path between two vertices) in O(log² n) time after O(n) preprocessing, supporting point updates.
+
+**Key idea:** Decompose the tree into disjoint **heavy paths** by always following the child with the largest subtree. Each heavy path is a contiguous segment in a DFS traversal order. A path from any vertex to the root crosses at most O(log n) heavy paths (each light edge transition at least halves the subtree size). Map all vertices to positions in a single segment tree; each path query becomes O(log n) range queries on the segment tree, each costing O(log n) — total O(log² n) per query.
+
+**Time complexity:** O(n) preprocessing, O(log² n) per path query/update (O(log n) with prefix sums for static trees)
+
+**Contest use cases:**
+- Maximum/minimum/sum on tree paths with updates
+- Path painting (assign color to all edges on a path)
+- Combining with LCA for arbitrary u-v path queries
+- Any "segment tree on a path" problem
+
+```cpp expandable
+vector<int> parent, depth, heavy, head, pos;
+int cur_pos;
+
+int dfs(int v, vector<vector<int>> const& adj) {
+    int size = 1;
+    int max_c_size = 0;
+    for (int c : adj[v]) {
+        if (c != parent[v]) {
+            parent[c] = v, depth[c] = depth[v] + 1;
+            int c_size = dfs(c, adj);
+            size += c_size;
+            if (c_size > max_c_size)
+                max_c_size = c_size, heavy[v] = c;
+        }
+    }
+    return size;
+}
+
+void decompose(int v, int h, vector<vector<int>> const& adj) {
+    head[v] = h, pos[v] = cur_pos++;
+    if (heavy[v] != -1)
+        decompose(heavy[v], h, adj);
+    for (int c : adj[v]) {
+        if (c != parent[v] && c != heavy[v])
+            decompose(c, c, adj);
+    }
+}
+
+void init(vector<vector<int>> const& adj) {
+    int n = adj.size();
+    parent = vector<int>(n);
+    depth = vector<int>(n);
+    heavy = vector<int>(n, -1);
+    head = vector<int>(n);
+    pos = vector<int>(n);
+    cur_pos = 0;
+
+    dfs(0, adj);
+    decompose(0, 0, adj);
+}
+```
+
+Path query (maximum value example — assumes `segment_tree_query(l, r)` queries the underlying segment tree):
+
+```cpp
+int query(int a, int b) {
+    int res = 0;
+    for (; head[a] != head[b]; b = parent[head[b]]) {
+        if (depth[head[a]] > depth[head[b]])
+            swap(a, b);
+        int cur_heavy_path_max = segment_tree_query(pos[head[b]], pos[b]);
+        res = max(res, cur_heavy_path_max);
+    }
+    if (depth[a] > depth[b])
+        swap(a, b);
+    int last_heavy_path_max = segment_tree_query(pos[a], pos[b]);
+    res = max(res, last_heavy_path_max);
+    return res;
+}
+```
+
+</Accordion>
+
+<Accordion title="Centroid Decomposition">
+
+**Problem solved:** Answer or count queries involving paths in a tree by recursively decomposing the tree around centroids, ensuring each path is counted exactly once at some decomposition level.
+
+**Key idea:** A centroid of a tree is a vertex whose removal leaves no component with more than n/2 vertices. Removing the centroid recursively decomposes the tree into smaller pieces, each at most half the original size — guaranteeing O(log n) depth. Every path in the tree passes through the centroid of some component. At each centroid, process all paths that go through it; then recurse independently on each resulting subtree (marking the centroid as removed).
+
+**Time complexity:** O(n log n) total with O(1) per-path work, or O(n log² n) with map-based distance counting
+
+**Contest use cases:**
+- Counting paths of a given length
+- Nearest marked vertex queries
+- Distance queries with updates
+- Any "paths through a common vertex" decomposition
+
+```cpp expandable
+const int MAXN = 1e5;
+vector<int> adj[MAXN];
+bool removed[MAXN];
+int subtree_size[MAXN];
+int K;  // Target path length
+long long answer = 0;  // Count of paths with length K
+
+int get_subtree_size(int v, int p = -1) {
+    subtree_size[v] = 1;
+    for (int u : adj[v]) {
+        if (u == p || removed[u]) continue;
+        subtree_size[v] += get_subtree_size(u, v);
+    }
+    return subtree_size[v];
+}
+
+int get_centroid(int v, int tree_size, int p = -1) {
+    for (int u : adj[v]) {
+        if (u == p || removed[u]) continue;
+        if (subtree_size[u] * 2 > tree_size)
+            return get_centroid(u, tree_size, v);
+    }
+    return v;
+}
+
+void get_distances(int v, int p, int dist, vector<int>& distances) {
+    if (dist > K) return;
+    distances.push_back(dist);
+    for (int u : adj[v]) {
+        if (u == p || removed[u]) continue;
+        get_distances(u, v, dist + 1, distances);
+    }
+}
+
+void process_centroid(int centroid) {
+    unordered_map<int, int> all_distances;
+    all_distances[0] = 1;
+
+    for (int u : adj[centroid]) {
+        if (removed[u])
+            continue;
+
+        vector<int> current_distances;
+        get_distances(u, centroid, 1, current_distances);
+
+        for (int d : current_distances) {
+            if (K - d >= 0) {
+                answer += (all_distances[K - d] ? all_distances[K - d] : 0);
+            }
+        }
+
+        for (int d : current_distances) {
+            if (all_distances.find(d) == all_distances.end())
+                all_distances[d] = 0;
+            all_distances[d]++;
+        }
+    }
+}
+
+void decompose(int v) {
+    int tree_size = get_subtree_size(v);
+    int centroid = get_centroid(v, tree_size);
+
+    process_centroid(centroid);
+
+    removed[centroid] = true;
+
+    for (int u : adj[centroid]) {
+        if (!removed[u]) {
+            decompose(u);
+        }
+    }
+}
+```
+
+Building the centroid tree explicitly (useful for online queries):
+
+```cpp
+int centroid_parent[MAXN];
+
+int decompose(int v, int p = -1) {
+    int tree_size = get_subtree_size(v);
+    int centroid = get_centroid(v, tree_size);
+
+    centroid_parent[centroid] = p;
+    removed[centroid] = true;
+
+    for (int u : adj[centroid]) {
+        if (!removed[u]) {
+            decompose(u, centroid);
+        }
+    }
+
+    return centroid;
+}
+```
+
+</Accordion>
+
+<Accordion title="Eulerian Path and Circuit">
+
+**Problem solved:** Find a path (or cycle) that visits every edge of a graph exactly once, if one exists.
+
+**Key idea:**
+- An **Eulerian circuit** exists in an undirected graph if and only if all vertices have even degree and the graph is connected (ignoring isolated vertices).
+- An **Eulerian path** (not a cycle) exists if and only if exactly two vertices have odd degree.
+
+Use Hierholzer's algorithm: maintain a stack, always following any available edge from the top vertex and removing it. When the top vertex has no more edges, pop it to the result. This iterative DFS finds the circuit in O(m).
+
+For a path (not cycle): add a virtual edge between the two odd-degree vertices, find the Eulerian circuit, then remove the virtual edge.
+
+**Time complexity:** O(m)
+
+**Contest use cases:**
+- Domino chaining problems
+- Chinese Postman problem
+- De Bruijn sequences
+- Route planning that must cover all roads
+
+```cpp expandable
+int main() {
+    int n;
+    vector<vector<int>> g(n, vector<int>(n));
+    // reading the graph in the adjacency matrix
+
+    vector<int> deg(n);
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j)
+            deg[i] += g[i][j];
+    }
+
+    int first = 0;
+    while (first < n && !deg[first])
+        ++first;
+    if (first == n) {
+        cout << -1;
+        return 0;
+    }
+
+    int v1 = -1, v2 = -1;
+    bool bad = false;
+    for (int i = 0; i < n; ++i) {
+        if (deg[i] & 1) {
+            if (v1 == -1)
+                v1 = i;
+            else if (v2 == -1)
+                v2 = i;
+            else
+                bad = true;
+        }
+    }
+
+    if (v1 != -1)
+        ++g[v1][v2], ++g[v2][v1];
+
+    stack<int> st;
+    st.push(first);
+    vector<int> res;
+    while (!st.empty()) {
+        int v = st.top();
+        int i;
+        for (i = 0; i < n; ++i)
+            if (g[v][i])
+                break;
+        if (i == n) {
+            res.push_back(v);
+            st.pop();
+        } else {
+            --g[v][i];
+            --g[i][v];
+            st.push(i);
+        }
+    }
+
+    if (v1 != -1) {
+        for (size_t i = 0; i + 1 < res.size(); ++i) {
+            if ((res[i] == v1 && res[i + 1] == v2) ||
+                (res[i] == v2 && res[i + 1] == v1)) {
+                vector<int> res2;
+                for (size_t j = i + 1; j < res.size(); ++j)
+                    res2.push_back(res[j]);
+                for (size_t j = 1; j <= i; ++j)
+                    res2.push_back(res[j]);
+                res = res2;
+                break;
+            }
+        }
+    }
+
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < n; ++j) {
+            if (g[i][j])
+                bad = true;
+        }
+    }
+
+    if (bad) {
+        cout << -1;
+    } else {
+        for (int x : res)
+            cout << x << " ";
+    }
+}
+```
+
+</Accordion>
+
+<Accordion title="Cycle Detection">
+
+**Problem solved:** Determine whether a directed or undirected graph contains a cycle, and if so, output the cycle.
+
+**Key idea:** Run DFS using 3-color marking: white (0) = unvisited, gray (1) = in current DFS path, black (2) = fully processed. An edge to a gray vertex is a back edge, indicating a cycle. Reconstruct the cycle by tracing the `parent[]` array from the cycle's endpoint back to its start. For undirected graphs, a simpler visited/unvisited scheme suffices (skip the parent edge).
+
+**Time complexity:** O(n + m)
+
+**Contest use cases:**
+- Checking that a dependency graph is a valid DAG before topological sort
+- Detecting deadlocks in scheduling
+- Finding cycles in functional graphs
+- As a subroutine in negative cycle detection (Bellman-Ford)
+
+Directed graph:
+
+```cpp
+int n;
+vector<vector<int>> adj;
+vector<char> color;
+vector<int> parent;
+int cycle_start, cycle_end;
+
+bool dfs(int v) {
+    color[v] = 1;
+    for (int u : adj[v]) {
+        if (color[u] == 0) {
+            parent[u] = v;
+            if (dfs(u))
+                return true;
+        } else if (color[u] == 1) {
+            cycle_end = v;
+            cycle_start = u;
+            return true;
+        }
+    }
+    color[v] = 2;
+    return false;
+}
+
+void find_cycle() {
+    color.assign(n, 0);
+    parent.assign(n, -1);
+    cycle_start = -1;
+
+    for (int v = 0; v < n; v++) {
+        if (color[v] == 0 && dfs(v))
+            break;
+    }
+
+    if (cycle_start == -1) {
+        cout << "Acyclic" << endl;
+    } else {
+        vector<int> cycle;
+        cycle.push_back(cycle_start);
+        for (int v = cycle_end; v != cycle_start; v = parent[v])
+            cycle.push_back(v);
+        cycle.push_back(cycle_start);
+        reverse(cycle.begin(), cycle.end());
+
+        cout << "Cycle found: ";
+        for (int v : cycle)
+            cout << v << " ";
+        cout << endl;
+    }
+}
+```
+
+Undirected graph:
+
+```cpp expandable
+int n;
+vector<vector<int>> adj;
+vector<bool> visited;
+vector<int> parent;
+int cycle_start, cycle_end;
+
+bool dfs(int v, int par) { // passing vertex and its parent vertex
+    visited[v] = true;
+    for (int u : adj[v]) {
+        if (u == par) continue; // skipping edge to parent vertex
+        if (visited[u]) {
+            cycle_end = v;
+            cycle_start = u;
+            return true;
+        }
+        parent[u] = v;
+        if (dfs(u, parent[u]))
+            return true;
+    }
+    return false;
+}
+
+void find_cycle() {
+    visited.assign(n, false);
+    parent.assign(n, -1);
+    cycle_start = -1;
+
+    for (int v = 0; v < n; v++) {
+        if (!visited[v] && dfs(v, parent[v]))
+            break;
+    }
+
+    if (cycle_start == -1) {
+        cout << "Acyclic" << endl;
+    } else {
+        vector<int> cycle;
+        cycle.push_back(cycle_start);
+        for (int v = cycle_end; v != cycle_start; v = parent[v])
+            cycle.push_back(v);
+        cycle.push_back(cycle_start);
+
+        cout << "Cycle found: ";
+        for (int v : cycle)
+            cout << v << " ";
+        cout << endl;
+    }
+}
+```
+
+</Accordion>
+
+</AccordionGroup>

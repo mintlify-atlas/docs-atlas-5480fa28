@@ -1,0 +1,326 @@
+---
+title: "Fundamentals"
+description: "Core algebraic algorithms for competitive programming: binary exponentiation, GCD, extended Euclidean algorithm, linear Diophantine equations, and Fibonacci numbers."
+keywords: ["binary exponentiation", "gcd", "euclidean algorithm", "extended euclidean", "diophantine equations", "fibonacci", "competitive programming"]
+---
+
+This page covers the foundational algebraic algorithms that appear throughout competitive programming. These algorithms are building blocks for more advanced number theory topics and are essential tools for any serious competitor.
+
+<AccordionGroup>
+
+<Accordion title="Binary Exponentiation">
+
+Compute $a^n$ using only $O(\log n)$ multiplications instead of the naive $O(n)$. The key insight is to use the binary representation of the exponent: express $n$ in base 2 and observe that $a^n$ can be computed by squaring intermediate results and multiplying in only those that correspond to set bits.
+
+**Time complexity:** $O(\log n)$
+
+**Key insight:** $a^{2b} = (a^b)^2$, so each squaring doubles the exponent — only $O(\log n)$ squarings are needed. The same technique applies to any associative operation: matrix multiplication, permutation composition, etc.
+
+**Typical applications:** modular exponentiation ($a^n \bmod m$), fast Fibonacci via matrix exponentiation, counting paths of length $k$ in a graph.
+
+```cpp
+// Iterative binary exponentiation
+long long binpow(long long a, long long b) {
+    long long res = 1;
+    while (b > 0) {
+        if (b & 1)
+            res = res * a;
+        a = a * a;
+        b >>= 1;
+    }
+    return res;
+}
+
+// Modular version: a^b mod m
+long long binpow(long long a, long long b, long long m) {
+    a %= m;
+    long long res = 1;
+    while (b > 0) {
+        if (b & 1)
+            res = res * a % m;
+        a = a * a % m;
+        b >>= 1;
+    }
+    return res;
+}
+```
+
+<Tip>
+For large exponents where `a` and `m` are coprime and `m` is prime, you can reduce the exponent modulo `m-1` using Fermat's little theorem before calling `binpow`.
+</Tip>
+
+</Accordion>
+
+<Accordion title="Euclidean Algorithm (GCD)">
+
+The Euclidean algorithm computes $\gcd(a, b)$ — the greatest common divisor of two non-negative integers — in $O(\log \min(a, b))$ time. It is based on the identity $\gcd(a, b) = \gcd(b, a \bmod b)$, repeated until the smaller argument reaches zero.
+
+**Time complexity:** $O(\log \min(a, b))$
+
+**Key insight:** Consecutive Fibonacci numbers are the worst-case inputs (Lamé's theorem), and since Fibonacci numbers grow exponentially, the number of recursive steps is bounded logarithmically.
+
+**Typical applications:** checking coprimality, reducing fractions, LCM computation, and as a subroutine in almost every number theory algorithm.
+
+```cpp
+// Recursive GCD
+int gcd(int a, int b) {
+    return b ? gcd(b, a % b) : a;
+}
+
+// Iterative GCD
+int gcd(int a, int b) {
+    while (b) {
+        a %= b;
+        swap(a, b);
+    }
+    return a;
+}
+
+// LCM (avoids overflow by dividing first)
+int lcm(int a, int b) {
+    return a / gcd(a, b) * b;
+}
+
+// Binary GCD (avoids modulo, uses only shifts and subtraction)
+int gcd(int a, int b) {
+    if (!a || !b)
+        return a | b;
+    unsigned shift = __builtin_ctz(a | b);
+    a >>= __builtin_ctz(a);
+    do {
+        b >>= __builtin_ctz(b);
+        if (a > b)
+            swap(a, b);
+        b -= a;
+    } while (b);
+    return a << shift;
+}
+```
+
+<Note>
+Since C++17, `std::gcd` and `std::lcm` are available in `<numeric>`.
+</Note>
+
+</Accordion>
+
+<Accordion title="Extended Euclidean Algorithm">
+
+The extended Euclidean algorithm not only computes $\gcd(a, b)$, but also finds integer coefficients $x$ and $y$ (Bézout coefficients) satisfying:
+
+$$a \cdot x + b \cdot y = \gcd(a, b)$$
+
+**Time complexity:** $O(\log \min(a, b))$
+
+**Key insight:** The recursion $\gcd(a, b) \to \gcd(b, a \bmod b)$ carries along a linear combination. At the base case $b = 0$, the answer is $(x, y) = (1, 0)$, and the coefficients are updated as the recursion unwinds using $x = y_1$, $y = x_1 - y_1 \cdot \lfloor a/b \rfloor$.
+
+**Typical applications:** computing modular inverses, solving linear Diophantine equations, Chinese Remainder Theorem.
+
+```cpp
+// Recursive extended GCD — returns gcd, writes coefficients to x and y
+int gcd(int a, int b, int& x, int& y) {
+    if (b == 0) {
+        x = 1;
+        y = 0;
+        return a;
+    }
+    int x1, y1;
+    int d = gcd(b, a % b, x1, y1);
+    x = y1;
+    y = x1 - y1 * (a / b);
+    return d;
+}
+
+// Iterative version (slightly faster, avoids call stack)
+int gcd(int a, int b, int& x, int& y) {
+    x = 1, y = 0;
+    int x1 = 0, y1 = 1, a1 = a, b1 = b;
+    while (b1) {
+        int q = a1 / b1;
+        tie(x, x1) = make_tuple(x1, x - q * x1);
+        tie(y, y1) = make_tuple(y1, y - q * y1);
+        tie(a1, b1) = make_tuple(b1, a1 - q * b1);
+    }
+    return a1;
+}
+```
+
+</Accordion>
+
+<Accordion title="Linear Diophantine Equations">
+
+A linear Diophantine equation has the form $ax + by = c$ where $a$, $b$, $c$ are given integers and integer solutions for $x$, $y$ are sought. A solution exists if and only if $\gcd(a, b)$ divides $c$. When one solution $(x_0, y_0)$ is found, all solutions are parameterized as:
+
+$$x = x_0 + k \cdot \frac{b}{g}, \quad y = y_0 - k \cdot \frac{a}{g}, \quad k \in \mathbb{Z}$$
+
+**Time complexity:** $O(\log \min(|a|, |b|))$ to find one solution; $O(1)$ to enumerate all.
+
+**Key insight:** Use the extended Euclidean algorithm to find coefficients $x_g, y_g$ with $a x_g + b y_g = g$, then scale by $c/g$ to get a particular solution. The general solution shifts $x$ by multiples of $b/g$ and $y$ by corresponding multiples of $a/g$.
+
+**Typical applications:** solving scheduling constraints, inverse problems, existence checks for coin change-style problems.
+
+```cpp
+int gcd(int a, int b, int& x, int& y) {
+    if (b == 0) {
+        x = 1; y = 0;
+        return a;
+    }
+    int x1, y1;
+    int d = gcd(b, a % b, x1, y1);
+    x = y1;
+    y = x1 - y1 * (a / b);
+    return d;
+}
+
+// Returns false if no solution exists; otherwise fills x0, y0, g
+bool find_any_solution(int a, int b, int c, int &x0, int &y0, int &g) {
+    g = gcd(abs(a), abs(b), x0, y0);
+    if (c % g) {
+        return false;
+    }
+
+    x0 *= c / g;
+    y0 *= c / g;
+    if (a < 0) x0 = -x0;
+    if (b < 0) y0 = -y0;
+    return true;
+}
+
+// Count solutions with x in [minx, maxx] and y in [miny, maxy]
+void shift_solution(int & x, int & y, int a, int b, int cnt) {
+    x += cnt * b;
+    y -= cnt * a;
+}
+
+int find_all_solutions(int a, int b, int c, int minx, int maxx, int miny, int maxy) {
+    int x, y, g;
+    if (!find_any_solution(a, b, c, x, y, g))
+        return 0;
+    a /= g;
+    b /= g;
+
+    int sign_a = a > 0 ? +1 : -1;
+    int sign_b = b > 0 ? +1 : -1;
+
+    shift_solution(x, y, a, b, (minx - x) / b);
+    if (x < minx)
+        shift_solution(x, y, a, b, sign_b);
+    if (x > maxx)
+        return 0;
+    int lx1 = x;
+
+    shift_solution(x, y, a, b, (maxx - x) / b);
+    if (x > maxx)
+        shift_solution(x, y, a, b, -sign_b);
+    int rx1 = x;
+
+    shift_solution(x, y, a, b, -(miny - y) / a);
+    if (y < miny)
+        shift_solution(x, y, a, b, -sign_a);
+    if (y > maxy)
+        return 0;
+    int lx2 = x;
+
+    shift_solution(x, y, a, b, -(maxy - y) / a);
+    if (y > maxy)
+        shift_solution(x, y, a, b, sign_a);
+    int rx2 = x;
+
+    if (lx2 > rx2)
+        swap(lx2, rx2);
+    int lx = max(lx1, lx2);
+    int rx = min(rx1, rx2);
+
+    if (lx > rx)
+        return 0;
+    return (rx - lx) / abs(b) + 1;
+}
+```
+
+</Accordion>
+
+<Accordion title="Fibonacci Numbers">
+
+The Fibonacci sequence is defined by $F_0 = 0$, $F_1 = 1$, $F_n = F_{n-1} + F_{n-2}$. While the naive iterative approach runs in $O(n)$, $F_n$ can be computed in $O(\log n)$ using matrix exponentiation or the fast doubling method.
+
+**Time complexity:** $O(n)$ iterative, $O(\log n)$ matrix/doubling
+
+**Key insight:** The recurrence can be expressed as matrix multiplication: $\begin{pmatrix}1&1\\1&0\end{pmatrix}^n = \begin{pmatrix}F_{n+1}&F_n\\F_n&F_{n-1}\end{pmatrix}$. Raising this matrix to the $n$-th power via binary exponentiation gives $F_n$ in $O(\log n)$.
+
+**Typical applications:** problems with Fibonacci constraints, Fibonacci coding (Zeckendorf representation), worst-case analysis of the Euclidean algorithm.
+
+```cpp
+// O(n) iterative
+int fib(int n) {
+    int a = 0;
+    int b = 1;
+    for (int i = 0; i < n; i++) {
+        int tmp = a + b;
+        a = b;
+        b = tmp;
+    }
+    return a;
+}
+```
+
+```cpp expandable
+// O(log n) via matrix exponentiation
+struct matrix {
+    long long mat[2][2];
+    matrix friend operator *(const matrix &a, const matrix &b){
+        matrix c;
+        for (int i = 0; i < 2; i++) {
+          for (int j = 0; j < 2; j++) {
+              c.mat[i][j] = 0;
+              for (int k = 0; k < 2; k++) {
+                  c.mat[i][j] += a.mat[i][k] * b.mat[k][j];
+              }
+          }
+        }
+        return c;
+    }
+};
+
+matrix matpow(matrix base, long long n) {
+    matrix ans{ {
+      {1, 0},
+      {0, 1}
+    } };
+    while (n) {
+        if(n&1)
+            ans = ans*base;
+        base = base*base;
+        n >>= 1;
+    }
+    return ans;
+}
+
+long long fib(int n) {
+    matrix base{ {
+      {1, 1},
+      {1, 0}
+    } };
+    return matpow(base, n).mat[0][1];
+}
+
+// O(log n) fast doubling — returns {F(n), F(n+1)}
+pair<int, int> fib(int n) {
+    if (n == 0)
+        return {0, 1};
+
+    auto p = fib(n >> 1);
+    int c = p.first * (2 * p.second - p.first);
+    int d = p.first * p.first + p.second * p.second;
+    if (n & 1)
+        return {d, c + d};
+    else
+        return {c, d};
+}
+```
+
+<Note>
+Fibonacci numbers are the worst-case inputs for the Euclidean algorithm. $\gcd(F_n, F_{n-1})$ requires exactly $n-2$ recursive calls.
+</Note>
+
+</Accordion>
+
+</AccordionGroup>

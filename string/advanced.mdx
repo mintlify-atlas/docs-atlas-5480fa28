@@ -1,0 +1,722 @@
+---
+title: "String Algorithms: Advanced"
+description: "Advanced string processing structures and algorithms: suffix trees, suffix automata, Lyndon factorization, expression parsing, Manacher's palindrome algorithm, and the Lorentz repetition finder."
+---
+
+These six algorithms form the advanced layer of competitive-programming string processing. They are typically needed when the fundamental tools (hashing, KMP, suffix arrays) are not fast enough or do not expose the right structure. Suffix trees and automata solve entire families of problems in linear time; Manacher and Lorentz exploit symmetry and periodicity; Lyndon factorization characterizes minimal rotations; expression parsing shows how to evaluate arithmetic in a single pass.
+
+<AccordionGroup>
+
+<Accordion title="Suffix Tree (Ukkonen's Algorithm)">
+
+### What problem it solves
+
+A suffix tree is a compressed trie of all suffixes of a string. It solves in **O(n)** many problems that suffix arrays solve in O(n log n), and exposes the internal structure of a string more directly—every edge label is a substring, internal nodes correspond to repeated substrings, and suffix links enable fast navigation.
+
+Practical uses: longest common substring of two strings, longest repeated substring, matching with wildcards, and linear-time LCA-based queries.
+
+### Key idea
+
+Ukkonen's algorithm builds the suffix tree **online**, appending one character at a time while maintaining an implicit suffix tree. The key data structures are:
+
+- **Active point** `(active_node, active_edge, active_length)`: where in the tree the next extension begins.
+- **Suffix links**: each internal node points to the node representing the same string with its first character removed—used to avoid redundant traversals.
+- **End pointers shared by open edges**: all leaf edges end at the current end of the string, so appending a character extends all leaves in O(1) via a global end pointer.
+
+Three extension rules govern each step, and the combination of suffix links and the active point ensures that each character is processed in **amortized O(1)** time, giving **O(n)** total (or **O(n log k)** for an alphabet of size k if edges are stored in a map).
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Build suffix tree | **O(n log k)** (O(n) for constant alphabet) | **O(n)** |
+| Most query types (LCP, pattern search, etc.) | **O(\|query\|)** to **O(n)** | — |
+
+### Implementation
+
+Full implementation (readable version with node structs):
+
+```cpp expandable
+string s;
+int n;
+
+struct node {
+    int l, r, par, link;
+    map<char,int> next;
+
+    node(int l=0, int r=0, int par=-1)
+        : l(l), r(r), par(par), link(-1) {}
+    int len()  { return r - l; }
+    int &get(char c) {
+        if (!next.count(c)) next[c] = -1;
+        return next[c];
+    }
+};
+node t[1000000];
+int sz;
+
+struct state {
+    int v, pos;
+    state(int v, int pos) : v(v), pos(pos) {}
+};
+state ptr(0, 0);
+
+state go(state st, int l, int r) {
+    while (l < r)
+        if (st.pos == t[st.v].len()) {
+            st = state(t[st.v].get(s[l]), 0);
+            if (st.v == -1) return st;
+        } else {
+            if (s[t[st.v].l + st.pos] != s[l])
+                return state(-1, -1);
+            if (r-l < t[st.v].len() - st.pos)
+                return state(st.v, st.pos + r-l);
+            l += t[st.v].len() - st.pos;
+            st.pos = t[st.v].len();
+        }
+    return st;
+}
+
+int split(state st) {
+    if (st.pos == t[st.v].len()) return st.v;
+    if (st.pos == 0) return t[st.v].par;
+    node v = t[st.v];
+    int id = sz++;
+    t[id] = node(v.l, v.l+st.pos, v.par);
+    t[v.par].get(s[v.l]) = id;
+    t[id].get(s[v.l+st.pos]) = st.v;
+    t[st.v].par = id;
+    t[st.v].l += st.pos;
+    return id;
+}
+
+int get_link(int v) {
+    if (t[v].link != -1) return t[v].link;
+    if (t[v].par == -1) return 0;
+    int to = get_link(t[v].par);
+    return t[v].link = split(go(state(to, t[to].len()),
+                               t[v].l + (t[v].par==0), t[v].r));
+}
+
+void tree_extend(int pos) {
+    for(;;) {
+        state nptr = go(ptr, pos, pos+1);
+        if (nptr.v != -1) { ptr = nptr; return; }
+        int mid = split(ptr);
+        int leaf = sz++;
+        t[leaf] = node(pos, n, mid);
+        t[mid].get(s[pos]) = leaf;
+        ptr.v = get_link(mid);
+        ptr.pos = t[ptr.v].len();
+        if (!mid) break;
+    }
+}
+
+void build_tree() {
+    sz = 1;
+    for (int i = 0; i < n; ++i)
+        tree_extend(i);
+}
+```
+
+### Typical applications
+
+- Longest common substring of two or more strings (generalized suffix tree)
+- Longest repeated substring (deepest internal node)
+- Number of distinct substrings in O(n)
+- Matching a pattern with wildcards
+- Genome assembly and bioinformatics pipelines
+
+</Accordion>
+
+<Accordion title="Suffix Automaton (SAM / Minimal DAWG)">
+
+### What problem it solves
+
+The **suffix automaton** (SAM) is the minimal deterministic finite automaton that accepts all suffixes of a string `s`. It is simultaneously:
+- The smallest possible structure encoding all substrings of `s`
+- A directed acyclic word graph (DAWG) where every path from the initial state spells a unique substring
+
+It solves in **O(n)** time: counting distinct substrings, finding the lexicographically k-th substring, counting/locating all occurrences of a pattern, longest common substring of two strings, and more.
+
+### Key idea
+
+The SAM groups substrings into **endpos-equivalence classes**: substrings that always end at exactly the same set of positions share a state. Each state corresponds to an interval of lengths `[minlen(v), len(v)]` of substrings in that class.
+
+The online construction processes one character at a time:
+1. Create a new state `cur` for the current prefix.
+2. Walk back via **suffix links** from `last`, adding transitions to `cur` until hitting a state that already has a transition on the new character.
+3. If the existing transition target `q` has `len(q) = len(p) + 1`, link `cur` to `q`. Otherwise, **clone** `q` into a new state `clone` with `len(clone) = len(p) + 1`, redirect transitions accordingly, and link both `cur` and `q` to `clone`.
+
+The total number of states is at most **2n - 1** and transitions at most **3n - 4**.
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Build SAM | **O(n log k)** (O(n) for constant alphabet) | **O(n)** |
+| Count distinct substrings | **O(n)** | — |
+| Count occurrences of pattern P | **O(\|P\|)** after O(n) preprocessing | — |
+| Longest common substring | **O(\|T\|)** after building SAM of S | — |
+
+### Implementation
+
+State definition and initialization:
+
+```cpp
+struct state {
+    int len, link;
+    map<char, int> next;
+};
+
+const int MAXLEN = 100000;
+state st[MAXLEN * 2];
+int sz, last;
+
+void sa_init() {
+    st[0].len = 0;
+    st[0].link = -1;
+    sz++;
+    last = 0;
+}
+```
+
+Online extension (add one character):
+
+```cpp expandable
+void sa_extend(char c) {
+    int cur = sz++;
+    st[cur].len = st[last].len + 1;
+    int p = last;
+    while (p != -1 && !st[p].next.count(c)) {
+        st[p].next[c] = cur;
+        p = st[p].link;
+    }
+    if (p == -1) {
+        st[cur].link = 0;
+    } else {
+        int q = st[p].next[c];
+        if (st[p].len + 1 == st[q].len) {
+            st[cur].link = q;
+        } else {
+            int clone = sz++;
+            st[clone].len = st[p].len + 1;
+            st[clone].next = st[q].next;
+            st[clone].link = st[q].link;
+            while (p != -1 && st[p].next[c] == q) {
+                st[p].next[c] = clone;
+                p = st[p].link;
+            }
+            st[q].link = st[cur].link = clone;
+        }
+    }
+    last = cur;
+}
+```
+
+Counting distinct substrings (O(n), no extra space):
+
+```cpp
+long long get_diff_strings() {
+    long long tot = 0;
+    for (int i = 1; i < sz; i++)
+        tot += st[i].len - st[st[i].link].len;
+    return tot;
+}
+```
+
+Longest common substring of S and T:
+
+```cpp
+string lcs(string S, string T) {
+    sa_init();
+    for (int i = 0; i < (int)S.size(); i++)
+        sa_extend(S[i]);
+
+    int v = 0, l = 0, best = 0, bestpos = 0;
+    for (int i = 0; i < (int)T.size(); i++) {
+        while (v && !st[v].next.count(T[i])) {
+            v = st[v].link;
+            l = st[v].len;
+        }
+        if (st[v].next.count(T[i])) {
+            v = st[v].next[T[i]];
+            l++;
+        }
+        if (l > best) {
+            best = l;
+            bestpos = i;
+        }
+    }
+    return T.substr(bestpos - best + 1, best);
+}
+```
+
+### Typical applications
+
+- Counting distinct substrings (sum of `len(v) - len(link(v))` over all non-initial states)
+- Lexicographically k-th substring via path counting in the DAG
+- Counting occurrences of a pattern by propagating `cnt` up suffix links
+- Smallest cyclic rotation: build SAM of `S + S`, find shortest path of length `|S|`
+- Longest common substring of multiple strings (generalized SAM)
+
+</Accordion>
+
+<Accordion title="Lyndon Factorization (Duval's Algorithm)">
+
+### What problem it solves
+
+The **Lyndon factorization** decomposes any string `s` uniquely as `s = w₁w₂…wₖ` where each `wᵢ` is a **Lyndon word** (strictly smaller than all its nontrivial suffixes and cyclic shifts) and `w₁ ≥ w₂ ≥ … ≥ wₖ` lexicographically.
+
+The canonical application is finding the **lexicographically smallest cyclic rotation** of a string in O(n) time and O(1) space—far cheaper than building a suffix array.
+
+### Key idea
+
+**Duval's algorithm** maintains a partition of the string into three parts: `s = s₁ s₂ s₃` where `s₁` is already factored, `s₂` is a **pre-simple** string (of the form `w…w·w̄` where `w̄` is a prefix of a Lyndon word `w`), and `s₃` is unprocessed.
+
+At each step, compare the next character of `s₃` against the character at the corresponding position in the current repetition of `w`:
+- **Equal**: extend `s₂`, advance both pointers.
+- **Greater**: the current candidate becomes a longer Lyndon word; reset the comparison pointer to the start of `s₂`.
+- **Less**: `s₂` contains one or more complete copies of `w`; emit them as Lyndon words, advance `s₁`, reset.
+
+Total character comparisons: at most **4n - 3**, making the algorithm truly O(n).
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Lyndon factorization | **O(n)** | **O(1)** extra |
+| Smallest cyclic rotation | **O(n)** | **O(1)** extra |
+
+### Implementation
+
+Lyndon factorization:
+
+```cpp
+vector<string> duval(string const& s) {
+    int n = s.size();
+    int i = 0;
+    vector<string> factorization;
+    while (i < n) {
+        int j = i + 1, k = i;
+        while (j < n && s[k] <= s[j]) {
+            if (s[k] < s[j])
+                k = i;
+            else
+                k++;
+            j++;
+        }
+        while (i <= k) {
+            factorization.push_back(s.substr(i, j - k));
+            i += j - k;
+        }
+    }
+    return factorization;
+}
+```
+
+Smallest cyclic rotation (runs Duval on `s + s`, finds the Lyndon word that straddles position `n`):
+
+```cpp
+string min_cyclic_string(string s) {
+    s += s;
+    int n = s.size();
+    int i = 0, ans = 0;
+    while (i < n / 2) {
+        ans = i;
+        int j = i + 1, k = i;
+        while (j < n && s[k] <= s[j]) {
+            if (s[k] < s[j])
+                k = i;
+            else
+                k++;
+            j++;
+        }
+        while (i <= k)
+            i += j - k;
+    }
+    return s.substr(ans, n / 2);
+}
+```
+
+### Typical applications
+
+- Lexicographically smallest rotation (canonical form for necklaces / circular strings)
+- String normalization in databases and bioinformatics
+- Constructing Lyndon arrays used in suffix array construction algorithms (SA-IS)
+- Generating combinatorial objects: necklaces, Lyndon words of given length
+
+</Accordion>
+
+<Accordion title="Expression Parsing (Operator Precedence / Shunting-Yard)">
+
+### What problem it solves
+
+Given a string containing a mathematical expression with numbers, binary operators (`+`, `-`, `*`, `/`), and parentheses, evaluate it in **O(n)** time. The same framework extends to unary operators, right-associative operators (exponentiation), and symbolic expression trees.
+
+### Key idea
+
+The **shunting-yard algorithm** (Dijkstra, 1961) simulates the conversion to **Reverse Polish Notation** (postfix) without constructing it explicitly.
+
+Two stacks are maintained:
+- **Number stack**: holds operand values.
+- **Operator stack**: holds operators in decreasing priority order (within each parenthesis level).
+
+For each token from left to right:
+- **Number**: push onto number stack.
+- **`(`**: push onto operator stack.
+- **`)`**: pop and evaluate operators until `(` is found.
+- **Operator `op`**: while the top of the operator stack has equal or higher priority (and is left-associative), pop and evaluate; then push `op`.
+
+At the end, evaluate all remaining operators. Parentheses cause no special handling for the number stack—they simply delimit priority groups.
+
+**Right-associative operators** (e.g., exponentiation `^`): when encountering them, only pop operators of *strictly higher* priority (not equal), so same-priority operators accumulate right-to-left.
+
+**Unary operators**: detect them when the previous token was an operator or `(`; encode them with a negative char value and higher priority than all binary operators.
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Parse and evaluate | **O(n)** | **O(n)** (stack depth) |
+
+### Implementation
+
+Binary operators with parentheses:
+
+```cpp expandable
+bool delim(char c) { return c == ' '; }
+
+bool is_op(char c) {
+    return c == '+' || c == '-' || c == '*' || c == '/';
+}
+
+int priority(char op) {
+    if (op == '+' || op == '-') return 1;
+    if (op == '*' || op == '/') return 2;
+    return -1;
+}
+
+void process_op(stack<int>& st, char op) {
+    int r = st.top(); st.pop();
+    int l = st.top(); st.pop();
+    switch (op) {
+        case '+': st.push(l + r); break;
+        case '-': st.push(l - r); break;
+        case '*': st.push(l * r); break;
+        case '/': st.push(l / r); break;
+    }
+}
+
+int evaluate(string& s) {
+    stack<int> st;
+    stack<char> op;
+    for (int i = 0; i < (int)s.size(); i++) {
+        if (delim(s[i])) continue;
+        if (s[i] == '(') {
+            op.push('(');
+        } else if (s[i] == ')') {
+            while (op.top() != '(') {
+                process_op(st, op.top());
+                op.pop();
+            }
+            op.pop();
+        } else if (is_op(s[i])) {
+            char cur_op = s[i];
+            while (!op.empty() && priority(op.top()) >= priority(cur_op)) {
+                process_op(st, op.top());
+                op.pop();
+            }
+            op.push(cur_op);
+        } else {
+            int number = 0;
+            while (i < (int)s.size() && isalnum(s[i]))
+                number = number * 10 + s[i++] - '0';
+            --i;
+            st.push(number);
+        }
+    }
+    while (!op.empty()) {
+        process_op(st, op.top());
+        op.pop();
+    }
+    return st.top();
+}
+```
+
+Extension with unary operators (encoded as negative chars for disambiguation):
+
+```cpp expandable
+bool is_unary(char c) { return c == '+' || c == '-'; }
+
+int priority(char op) {
+    if (op < 0)  return 3;  // unary: highest priority
+    if (op == '+' || op == '-') return 1;
+    if (op == '*' || op == '/') return 2;
+    return -1;
+}
+
+void process_op(stack<int>& st, char op) {
+    if (op < 0) {
+        int l = st.top(); st.pop();
+        switch (-op) {
+            case '+': st.push(l);  break;
+            case '-': st.push(-l); break;
+        }
+    } else {
+        int r = st.top(); st.pop();
+        int l = st.top(); st.pop();
+        switch (op) {
+            case '+': st.push(l + r); break;
+            case '-': st.push(l - r); break;
+            case '*': st.push(l * r); break;
+            case '/': st.push(l / r); break;
+        }
+    }
+}
+
+int evaluate_unary(string& s) {
+    stack<int> st;
+    stack<char> op;
+    bool may_be_unary = true;
+    for (int i = 0; i < (int)s.size(); i++) {
+        if (delim(s[i])) continue;
+        if (s[i] == '(') {
+            op.push('(');
+            may_be_unary = true;
+        } else if (s[i] == ')') {
+            while (op.top() != '(') {
+                process_op(st, op.top());
+                op.pop();
+            }
+            op.pop();
+            may_be_unary = false;
+        } else if (is_op(s[i])) {
+            char cur_op = s[i];
+            if (may_be_unary && is_unary(cur_op))
+                cur_op = -cur_op;
+            while (!op.empty() && (
+                    (cur_op >= 0 && priority(op.top()) >= priority(cur_op)) ||
+                    (cur_op <  0 && priority(op.top()) >  priority(cur_op))
+                )) {
+                process_op(st, op.top());
+                op.pop();
+            }
+            op.push(cur_op);
+            may_be_unary = true;
+        } else {
+            int number = 0;
+            while (i < (int)s.size() && isalnum(s[i]))
+                number = number * 10 + s[i++] - '0';
+            --i;
+            st.push(number);
+            may_be_unary = false;
+        }
+    }
+    while (!op.empty()) {
+        process_op(st, op.top());
+        op.pop();
+    }
+    return st.top();
+}
+```
+
+### Typical applications
+
+- Evaluating arithmetic expressions in interpreters and calculators
+- Compiling infix expressions to bytecode or ASTs
+- Spreadsheet formula evaluation
+- Problems involving symbolic arithmetic (modular expressions, big-integer arithmetic)
+
+<Tip>
+For recursive-descent parsers (which handle grammar extensions more cleanly), write one function per precedence level. Shunting-yard is typically more compact for competitive programming.
+</Tip>
+
+</Accordion>
+
+<Accordion title="Manacher's Algorithm (All Palindromic Substrings in O(n))">
+
+### What problem it solves
+
+Find **all palindromic substrings** of a string, compactly represented as `d_odd[i]` (number of odd-length palindromes centered at `i`) and `d_even[i]` (number of even-length palindromes centered between `i-1` and `i`), in **O(n)** time and space.
+
+This is strictly better than the O(n log n) hashing approach, and simpler than suffix trees.
+
+### Key idea
+
+Manacher's algorithm mirrors the Z-function strategy: maintain the **rightmost palindrome** `[l, r)` found so far. For each new center `i`:
+
+- If `i ≥ r` (outside known palindrome): run the trivial expand-out-from-center loop.
+- If `i < r` (inside known palindrome): use the mirror position `j = l + (r - i)`. Initialize `d[i] = min(d[j], r - i)` (clamped to stay within `[l, r)`), then continue the trivial expansion from there.
+
+Because `r` never decreases and each expansion step advances `r` by one, the total number of character comparisons is O(n).
+
+**Handling even-length palindromes without code duplication**: insert a separator `#` between every character (and at both ends). All palindromes become odd-length in the transformed string. The resulting array encodes both `d_odd` and `d_even`.
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Build `d_odd[]` and `d_even[]` | **O(n)** | **O(n)** |
+
+### Implementation
+
+Odd-length palindromes:
+
+```cpp
+vector<int> manacher_odd(string s) {
+    int n = s.size();
+    s = "$" + s + "^";
+    vector<int> p(n + 2);
+    int l = 0, r = 1;
+    for (int i = 1; i <= n; i++) {
+        p[i] = min(r - i, p[l + (r - i)]);
+        while (s[i - p[i]] == s[i + p[i]])
+            p[i]++;
+        if (i + p[i] > r) {
+            l = i - p[i], r = i + p[i];
+        }
+    }
+    return vector<int>(begin(p) + 1, end(p) - 1);
+}
+```
+
+Unified solution for both parities via `#`-interleaving:
+
+```cpp
+vector<int> manacher(string s) {
+    string t;
+    for (auto c : s)
+        t += string("#") + c;
+    auto res = manacher_odd(t + "#");
+    return vector<int>(begin(res) + 1, end(res) - 1);
+}
+```
+
+`d[2i]` encodes `d_even[i]` and `d[2i+1]` encodes `d_odd[i]` (both increased by 1) for the `#`-interleaved string.
+
+### Typical applications
+
+- Longest palindromic substring (max over `d_odd` and `d_even`)
+- Counting all palindromic substrings: `sum(d_odd[i]) + sum(d_even[i])`
+- Palindromic tree / eertree construction (alternative O(n) palindrome structure)
+- Palindrome-based DP problems (e.g., minimum palindrome partition)
+- Checking whether a string can be extended to a palindrome
+
+</Accordion>
+
+<Accordion title="Finding Repetitions (Main-Lorentz / Lorentz Algorithm)">
+
+### What problem it solves
+
+Find **all repetitions** (tandem repeats, i.e., substrings of the form `ww`) in a string of length `n`. There can be O(n²) individual repetitions, but they can be enumerated in compressed form—as tuples `(cntr, l, k1, k2)`—in **O(n log n)** time.
+
+If you only need the **count** or **longest** repetition, this also runs in O(n log n).
+
+### Key idea
+
+**Divide and conquer**: split the string into two halves `u` and `v`. Recursively find repetitions entirely within `u` and `v`. Then find **crossing repetitions** that start in `u` and end in `v` using the Z-function.
+
+For crossing repetitions, fix a center position `cntr`. A repetition of length `2l` at this center is characterized by:
+- `k1`: how far to the left from `cntr` the two halves match (computed by Z-function of `reverse(u)`).
+- `k2`: how far to the right from `cntr` the two halves match (computed by Z-function of `v + '#' + u`).
+
+A repetition of half-length `l = |u| - cntr` exists whenever `k1 + k2 ≥ l`. The individual repetitions for each valid `(l1, l2)` pair with `l1 + l2 = l`, `l1 ≤ k1`, `l2 ≤ k2` can then be enumerated.
+
+By the master theorem, the divide-and-conquer with O(n) crossing-repetition work per level gives **O(n log n)** total.
+
+### Complexity
+
+| Operation | Time | Space |
+|---|---|---|
+| Find all repetitions (compressed) | **O(n log n)** | **O(n log n)** |
+| Enumerate all repetitions | **O(n² )** worst case (O(n²) repetitions exist) | — |
+
+### Implementation
+
+```cpp expandable
+vector<int> z_function(string const& s) {
+    int n = s.size();
+    vector<int> z(n);
+    for (int i = 1, l = 0, r = 0; i < n; i++) {
+        if (i <= r)
+            z[i] = min(r-i+1, z[i-l]);
+        while (i + z[i] < n && s[z[i]] == s[i+z[i]])
+            z[i]++;
+        if (i + z[i] - 1 > r) {
+            l = i;
+            r = i + z[i] - 1;
+        }
+    }
+    return z;
+}
+
+int get_z(vector<int> const& z, int i) {
+    if (0 <= i && i < (int)z.size())
+        return z[i];
+    else
+        return 0;
+}
+
+vector<pair<int, int>> repetitions;
+
+void convert_to_repetitions(int shift, bool left, int cntr, int l, int k1, int k2) {
+    for (int l1 = max(1, l - k2); l1 <= min(l, k1); l1++) {
+        if (left && l1 == l) break;
+        int l2 = l - l1;
+        int pos = shift + (left ? cntr - l1 : cntr - l - l1 + 1);
+        repetitions.emplace_back(pos, pos + 2*l - 1);
+    }
+}
+
+void find_repetitions(string s, int shift = 0) {
+    int n = s.size();
+    if (n == 1) return;
+
+    int nu = n / 2;
+    int nv = n - nu;
+    string u = s.substr(0, nu);
+    string v = s.substr(nu);
+    string ru(u.rbegin(), u.rend());
+    string rv(v.rbegin(), v.rend());
+
+    find_repetitions(u, shift);
+    find_repetitions(v, shift + nu);
+
+    vector<int> z1 = z_function(ru);
+    vector<int> z2 = z_function(v + '#' + u);
+    vector<int> z3 = z_function(ru + '#' + rv);
+    vector<int> z4 = z_function(v);
+
+    for (int cntr = 0; cntr < n; cntr++) {
+        int l, k1, k2;
+        if (cntr < nu) {
+            l  = nu - cntr;
+            k1 = get_z(z1, nu - cntr);
+            k2 = get_z(z2, nv + 1 + cntr);
+        } else {
+            l  = cntr - nu + 1;
+            k1 = get_z(z3, nu + 1 + nv - 1 - (cntr - nu));
+            k2 = get_z(z4, (cntr - nu) + 1);
+        }
+        if (k1 + k2 >= l)
+            convert_to_repetitions(shift, cntr < nu, cntr, l, k1, k2);
+    }
+}
+```
+
+### Typical applications
+
+- Finding tandem repeats in DNA sequences (microsatellites, STR loci)
+- Detecting repeated patterns in data streams for compression
+- Combinatorics on words: verifying properties of Fibonacci strings
+- Building run-length encoded representations of highly periodic strings
+- Competitive programming problems asking for the number or length of repetitions
+
+<Note>
+The number of **primitive** repetitions (those whose halves are not themselves repetitions) is at most **O(n log n)**. All repetitions can be described by **O(n log n)** Crochemore triples `(i, p, r)`.
+</Note>
+
+</Accordion>
+
+</AccordionGroup>

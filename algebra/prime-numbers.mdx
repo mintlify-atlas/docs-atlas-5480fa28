@@ -1,0 +1,356 @@
+---
+title: "Prime Numbers"
+description: "Algorithms for sieving primes, primality testing, integer factorization, Euler's totient function, and divisor counting — essential number theory tools for competitive programming."
+keywords: ["sieve of eratosthenes", "linear sieve", "miller-rabin", "primality test", "pollard rho", "factorization", "euler totient", "phi function", "divisors", "competitive programming"]
+---
+
+Prime numbers underlie most of number theory in competitive programming. This page covers efficient algorithms for generating primes, testing primality, factorizing integers, and computing multiplicative arithmetic functions.
+
+<AccordionGroup>
+
+<Accordion title="Sieve of Eratosthenes">
+
+Find all primes in $[1, n]$ in $O(n \log \log n)$ time and $O(n)$ space. The sieve marks multiples of each prime as composite, starting from $p^2$ (since all smaller multiples have already been marked by smaller primes).
+
+**Time complexity:** $O(n \log \log n)$
+
+**Key insight:** A number is prime if and only if none of the primes up to $\sqrt{n}$ divides it. Starting the inner loop at $p^2$ avoids redundant work: every composite number less than $p^2$ has a prime factor smaller than $p$ and was already marked.
+
+**Typical applications:** precomputing all primes up to $10^7$, prime counting, generating input for factorization.
+
+```cpp
+// Basic sieve
+int n;
+vector<bool> is_prime(n+1, true);
+is_prime[0] = is_prime[1] = false;
+for (int i = 2; i <= n; i++) {
+    if (is_prime[i] && (long long)i * i <= n) {
+        for (int j = i * i; j <= n; j += i)
+            is_prime[j] = false;
+    }
+}
+```
+
+```cpp expandable
+// Segmented sieve — O(sqrt(R) log log sqrt(R) + (R-L+1) log log R)
+// Works for large R (up to ~10^12) with small range R-L
+vector<char> segmentedSieve(long long L, long long R) {
+    long long lim = sqrt(R);
+    vector<char> mark(lim + 1, false);
+    vector<long long> primes;
+    for (long long i = 2; i <= lim; ++i) {
+        if (!mark[i]) {
+            primes.emplace_back(i);
+            for (long long j = i * i; j <= lim; j += i)
+                mark[j] = true;
+        }
+    }
+
+    vector<char> isPrime(R - L + 1, true);
+    for (long long i : primes)
+        for (long long j = max(i * i, (L + i - 1) / i * i); j <= R; j += i)
+            isPrime[j - L] = false;
+    if (L == 1)
+        isPrime[0] = false;
+    return isPrime;
+}
+```
+
+</Accordion>
+
+<Accordion title="Linear Sieve">
+
+A variant of the sieve that runs in $O(n)$ time — strictly linear — by ensuring each composite number is marked exactly once. As a side effect, it computes the smallest prime factor (`lp[i]`) of every number in $[2, n]$, which enables $O(\log n)$ factorization of any number in the range.
+
+**Time complexity:** $O(n)$
+
+**Key insight:** For each number $i$, mark $i \cdot p_j$ as composite only for primes $p_j \le lp[i]$ (the smallest prime factor of $i$). This guarantees each composite is assigned its smallest prime factor exactly once.
+
+**Typical applications:** factorization of many numbers up to $n \approx 10^7$, precomputing Euler's totient and Möbius function for all numbers simultaneously.
+
+```cpp
+const int N = 10000000;
+vector<int> lp(N+1);
+vector<int> pr;
+ 
+for (int i = 2; i <= N; ++i) {
+    if (lp[i] == 0) {
+        lp[i] = i;
+        pr.push_back(i);
+    }
+    for (int j = 0; i * pr[j] <= N; ++j) {
+        lp[i * pr[j]] = pr[j];
+        if (pr[j] == lp[i]) {
+            break;
+        }
+    }
+}
+```
+
+<Note>
+Use the linear sieve when you also need `lp[]` for fast factorization. For simply generating primes, the standard Sieve of Eratosthenes is faster in practice due to better cache behavior.
+</Note>
+
+</Accordion>
+
+<Accordion title="Primality Tests (Miller-Rabin)">
+
+Trial division checks primality in $O(\sqrt{n})$. The probabilistic Miller-Rabin test runs in $O(k \log^2 n)$ for $k$ rounds. A carefully chosen deterministic set of bases makes the test exact for all 64-bit integers.
+
+**Time complexity:** $O(\sqrt{n})$ trial division; $O(k \log^2 n)$ Miller-Rabin
+
+**Key insight:** For a prime $p$, write $p-1 = 2^s \cdot d$. Then for any $a$ coprime to $p$, either $a^d \equiv 1$ or $a^{2^r d} \equiv -1$ for some $0 \le r < s$. A composite that passes this test for base $a$ is called a strong probable prime; no composite passes for more than $1/4$ of all bases. Checking the 12 bases $\{2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37\}$ is sufficient for all 64-bit integers.
+
+**Typical applications:** fast primality checking in factorization routines, generating large primes, cryptographic algorithms.
+
+```cpp
+// Simple trial division
+bool isPrime(int x) {
+    for (int d = 2; d * d <= x; d++) {
+        if (x % d == 0)
+            return false;
+    }
+    return x >= 2;
+}
+```
+
+```cpp expandable
+// Deterministic Miller-Rabin for all 64-bit integers
+using u64 = uint64_t;
+using u128 = __uint128_t;
+
+u64 binpower(u64 base, u64 e, u64 mod) {
+    u64 result = 1;
+    base %= mod;
+    while (e) {
+        if (e & 1)
+            result = (u128)result * base % mod;
+        base = (u128)base * base % mod;
+        e >>= 1;
+    }
+    return result;
+}
+
+bool check_composite(u64 n, u64 a, u64 d, int s) {
+    u64 x = binpower(a, d, n);
+    if (x == 1 || x == n - 1)
+        return false;
+    for (int r = 1; r < s; r++) {
+        x = (u128)x * x % n;
+        if (x == n - 1)
+            return false;
+    }
+    return true;
+};
+
+bool MillerRabin(u64 n) { // returns true if n is prime
+    if (n < 2)
+        return false;
+
+    int r = 0;
+    u64 d = n - 1;
+    while ((d & 1) == 0) {
+        d >>= 1;
+        r++;
+    }
+
+    for (int a : {2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37}) {
+        if (n == (u64)a)
+            return true;
+        if (check_composite(n, a, d, r))
+            return false;
+    }
+    return true;
+}
+```
+
+</Accordion>
+
+<Accordion title="Integer Factorization">
+
+Trial division factorizes $n$ in $O(\sqrt{n})$. For large numbers, Pollard's rho algorithm achieves the expected complexity $O(n^{1/4} \log n)$ by exploiting birthday-paradox collisions in a pseudo-random sequence modulo an unknown prime factor.
+
+**Time complexity:** $O(\sqrt{n})$ trial division; $O(n^{1/4} \log n)$ expected for Pollard's rho
+
+**Key insight (Pollard's rho):** Generate a pseudo-random sequence $x_i = (x_{i-1}^2 + c) \bmod n$. By the birthday paradox, collisions modulo an unknown prime factor $p \mid n$ occur after $O(\sqrt{p})$ steps. Detecting cycles via Floyd's or Brent's algorithm and taking $\gcd$ extracts the factor.
+
+**Typical applications:** fully factorizing numbers up to $10^{18}$, computing Euler's totient and divisor sums on the fly.
+
+```cpp
+// Trial division — O(sqrt(n))
+vector<long long> trial_division1(long long n) {
+    vector<long long> factorization;
+    for (long long d = 2; d * d <= n; d++) {
+        while (n % d == 0) {
+            factorization.push_back(d);
+            n /= d;
+        }
+    }
+    if (n > 1)
+        factorization.push_back(n);
+    return factorization;
+}
+
+// Wheel factorization — skips multiples of 2 and 3
+vector<long long> trial_division2(long long n) {
+    vector<long long> factorization;
+    while (n % 2 == 0) {
+        factorization.push_back(2);
+        n /= 2;
+    }
+    for (long long d = 3; d * d <= n; d += 2) {
+        while (n % d == 0) {
+            factorization.push_back(d);
+            n /= d;
+        }
+    }
+    if (n > 1)
+        factorization.push_back(n);
+    return factorization;
+}
+```
+
+Pollard's rho implementation (Floyd's cycle detection):
+
+```cpp expandable
+long long mult(long long a, long long b, long long mod) {
+    return (__int128)a * b % mod;
+}
+
+long long f(long long x, long long c, long long mod) {
+    return (mult(x, x, mod) + c) % mod;
+}
+
+long long rho(long long n, long long x0=2, long long c=1) {
+    long long x = x0;
+    long long y = x0;
+    long long g = 1;
+    while (g == 1) {
+        x = f(x, c, n);
+        y = f(y, c, n);
+        y = f(y, c, n);
+        g = __gcd(abs(x - y), n);
+    }
+    return g;
+}
+```
+
+<Warning>
+Always run a primality test (Miller-Rabin) before Pollard's rho. The algorithm is extremely slow on prime inputs. If `rho` returns `n` itself, retry with different parameters `x0` and `c`.
+</Warning>
+
+</Accordion>
+
+<Accordion title="Euler's Totient Function">
+
+$\phi(n)$ counts the integers in $[1, n]$ that are coprime to $n$. For $n = p_1^{a_1} \cdots p_k^{a_k}$:
+
+$$\phi(n) = n \prod_{p \mid n} \left(1 - \frac{1}{p}\right)$$
+
+**Time complexity:** $O(\sqrt{n})$ for a single value; $O(n \log \log n)$ for all values up to $n$ using a sieve.
+
+**Key insight:** $\phi$ is multiplicative: $\phi(ab) = \phi(a)\phi(b)$ when $\gcd(a, b) = 1$. This allows computing $\phi(n)$ by iterating over prime factors without fully factorizing $n$.
+
+**Typical applications:** Euler's theorem ($a^{\phi(m)} \equiv 1 \pmod m$ for $\gcd(a,m)=1$), modular inverse computation, order of groups, primitive roots.
+
+```cpp
+// Single value in O(sqrt(n))
+int phi(int n) {
+    int result = n;
+    for (int i = 2; i * i <= n; i++) {
+        if (n % i == 0) {
+            while (n % i == 0)
+                n /= i;
+            result -= result / i;
+        }
+    }
+    if (n > 1)
+        result -= result / n;
+    return result;
+}
+
+// All values from 1 to n in O(n log log n)
+void phi_1_to_n(int n) {
+    vector<int> phi(n + 1);
+    for (int i = 0; i <= n; i++)
+        phi[i] = i;
+    
+    for (int i = 2; i <= n; i++) {
+        if (phi[i] == i) { // i is prime
+            for (int j = i; j <= n; j += i)
+                phi[j] -= phi[j] / i;
+        }
+    }
+}
+```
+
+<Note>
+Euler's theorem generalizes Fermat's little theorem: for prime $p$, $\phi(p) = p - 1$, giving $a^{p-1} \equiv 1 \pmod p$.
+</Note>
+
+</Accordion>
+
+<Accordion title="Number of Divisors and Sum of Divisors">
+
+For $n = p_1^{e_1} \cdots p_k^{e_k}$, the number and sum of divisors are given by multiplicative formulas:
+
+$$d(n) = (e_1 + 1)(e_2 + 1) \cdots (e_k + 1)$$
+
+$$\sigma(n) = \frac{p_1^{e_1+1}-1}{p_1-1} \cdot \frac{p_2^{e_2+1}-1}{p_2-1} \cdots \frac{p_k^{e_k+1}-1}{p_k-1}$$
+
+**Time complexity:** $O(\sqrt{n})$ per query
+
+**Key insight:** Both $d(n)$ and $\sigma(n)$ are multiplicative functions — meaning $f(ab) = f(a)f(b)$ for $\gcd(a,b)=1$. This means it suffices to compute the contribution of each prime power independently, then multiply the results together.
+
+**Typical applications:** problems on highly composite numbers, divisor-sum identities, convolution over divisors (Dirichlet convolution).
+
+```cpp
+// Number of divisors
+long long numberOfDivisors(long long num) {
+    long long total = 1;
+    for (int i = 2; (long long)i * i <= num; i++) {
+        if (num % i == 0) {
+            int e = 0;
+            do {
+                e++;
+                num /= i;
+            } while (num % i == 0);
+            total *= e + 1;
+        }
+    }
+    if (num > 1) {
+        total *= 2;
+    }
+    return total;
+}
+
+// Sum of divisors
+long long SumOfDivisors(long long num) {
+    long long total = 1;
+
+    for (int i = 2; (long long)i * i <= num; i++) {
+        if (num % i == 0) {
+            int e = 0;
+            do {
+                e++;
+                num /= i;
+            } while (num % i == 0);
+
+            long long sum = 0, pow = 1;
+            do {
+                sum += pow;
+                pow *= i;
+            } while (e-- > 0);
+            total *= sum;
+        }
+    }
+    if (num > 1) {
+        total *= (1 + num);
+    }
+    return total;
+}
+```
+
+</Accordion>
+
+</AccordionGroup>

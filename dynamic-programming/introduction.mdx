@@ -1,0 +1,345 @@
+---
+title: "Introduction to Dynamic Programming"
+description: "Core DP concepts — memoization, tabulation, knapsack variants, LIS, broken profile tiling, and finding the largest zero submatrix — with C++ implementations and contest guidance."
+---
+
+Dynamic programming (DP) solves problems by breaking them into overlapping subproblems, computing each subproblem exactly once, and storing the result for reuse. The two classic formulations are:
+
+- **Top-down (memoization):** write the natural recursion, then cache results in a lookup table so each state is computed at most once.
+- **Bottom-up (tabulation):** identify the base cases, then fill a table iteratively from smaller states to larger ones.
+
+The key to applying DP is identifying the **state** (what information uniquely describes a subproblem) and the **transition** (how to compute a state from previously solved states).
+
+<Info>
+A helpful rule of thumb for runtime: multiply the number of distinct states by the work done per state (excluding cached lookups). This gives the total complexity of a memoized solution.
+</Info>
+
+## Fibonacci: memoization vs tabulation
+
+The Fibonacci recurrence $f(n) = f(n-1) + f(n-2)$ has an exponential naive runtime of $O(2^n)$ because subproblems are recomputed repeatedly. There are only $O(n)$ distinct states, so caching reduces this to $O(n)$ time.
+
+**Top-down with memoization**
+
+```cpp
+const int MAXN = 100;
+bool found[MAXN];
+int memo[MAXN];
+
+int f(int n) {
+    if (found[n]) return memo[n];
+    if (n == 0) return 0;
+    if (n == 1) return 1;
+
+    found[n] = true;
+    return memo[n] = f(n - 1) + f(n - 2);
+}
+```
+
+**Bottom-up with $O(1)$ space**
+
+Because $f(n)$ depends only on the two preceding values, you can roll the table down to three slots using modular indexing.
+
+```cpp
+const int MAX_SAVE = 3;
+int fib[MAX_SAVE];
+
+int f(int n) {
+    fib[0] = 0;
+    fib[1] = 1;
+    for (int i = 2; i <= n; i++)
+        fib[i % MAX_SAVE] = fib[(i - 1) % MAX_SAVE] + fib[(i - 2) % MAX_SAVE];
+
+    return fib[n % MAX_SAVE];
+}
+```
+
+Use `std::unordered_map` or `std::map` as a memo table only when states are vectors, strings, or otherwise non-integer — array lookups are faster for integer states.
+
+---
+
+## Knapsack problem
+
+Given $n$ items, each with weight $w_i$ and value $v_i$, and a knapsack of capacity $W$, select a subset to maximize total value without exceeding the weight limit.
+
+### 0-1 knapsack
+
+Each item is either taken or left behind. Define $f_{i,j}$ as the maximum value achievable using the first $i$ items with remaining capacity $j$.
+
+**Recurrence:**
+
+$$f_{i,j} = \max(f_{i-1,j},\; f_{i-1,j-w_i} + v_i)$$
+
+Dropping the $i$ dimension and iterating $j$ in **decreasing** order prevents an item from being counted twice (because $f_{j-w_i}$ still refers to the previous item's row).
+
+$$f_j \gets \max(f_j,\; f_{j-w_i} + v_i) \quad \text{(j from } W \text{ down to } w_i\text{)}$$
+
+**Complexity:** $O(nW)$ time, $O(W)$ space.
+
+```cpp
+for (int i = 1; i <= n; i++)
+    for (int j = W; j >= w[i]; j--)
+        f[j] = max(f[j], f[j - w[i]] + v[i]);
+```
+
+<Warning>
+The loop must iterate `j` from `W` down to `w[i]`. Iterating forward would allow item `i` to be selected multiple times, which is the complete knapsack model, not 0-1.
+</Warning>
+
+### Complete (unbounded) knapsack
+
+Each item may be taken any number of times. The same transition applies, but $j$ now iterates **upward**, so $f_{j-w_i}$ reflects the current item already being included.
+
+$$f_j \gets \max(f_j,\; f_{j-w_i} + v_i) \quad \text{(j from } w_i \text{ up to } W\text{)}$$
+
+**Complexity:** $O(nW)$ time, $O(W)$ space.
+
+```cpp
+for (int i = 1; i <= n; i++)
+    for (int j = w[i]; j <= W; j++)
+        f[j] = max(f[j], f[j - w[i]] + v[i]);
+```
+
+### Multiple (bounded) knapsack
+
+Each item $i$ is available in at most $k_i$ copies. The naive approach treats each copy as a separate 0-1 item for $O(W \sum k_i)$ time. **Binary grouping** bundles copies into groups of sizes $1, 2, 4, \dots$ so any count up to $k_i$ is representable, reducing the complexity to $O(W \sum \log k_i)$.
+
+```cpp expandable
+index = 0;
+for (int i = 1; i <= n; i++) {
+    int c = 1, p, h, k;
+    cin >> p >> h >> k;
+    while (k > c) {
+        k -= c;
+        list[++index].w = c * p;
+        list[index].v = c * h;
+        c *= 2;
+    }
+    list[++index].w = p * k;
+    list[index].v = h * k;
+}
+```
+
+After the splitting step, run the standard 0-1 knapsack on the `list` array.
+
+**When to use knapsack in contests:**
+- Any problem asking for the maximum value/count subject to a capacity constraint is a knapsack variant.
+- Recognize 0-1 knapsack by "each item used at most once", complete knapsack by "unlimited supply", and bounded knapsack by explicit quantity limits.
+- If $W$ is large but $n$ is small, consider meet-in-the-middle. If $v_i$ are small, consider defining the state as minimum weight for a given total value.
+
+---
+
+## Longest increasing subsequence (LIS)
+
+Given an array $a[0 \dots n-1]$, find the length of the longest strictly increasing subsequence.
+
+### $O(n^2)$ solution
+
+Define $d[i]$ as the length of the longest increasing subsequence ending at index $i$. Every element forms a subsequence of length 1 by itself; we extend from any earlier element that is smaller.
+
+**Recurrence:**
+
+$$d[i] = \max\!\left(1,\; \max_{\substack{j < i \\ a[j] < a[i]}} (d[j] + 1)\right)$$
+
+The answer is $\max_i d[i]$.
+
+```cpp
+int lis(vector<int> const& a) {
+    int n = a.size();
+    vector<int> d(n, 1);
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < i; j++) {
+            if (a[j] < a[i])
+                d[i] = max(d[i], d[j] + 1);
+        }
+    }
+
+    int ans = d[0];
+    for (int i = 1; i < n; i++)
+        ans = max(ans, d[i]);
+    return ans;
+}
+```
+
+To reconstruct the actual subsequence, maintain a parent array $p[i]$ recording which $j$ achieved the maximum for each $i$, then trace back from the index with the largest $d$ value.
+
+```cpp expandable
+vector<int> lis(vector<int> const& a) {
+    int n = a.size();
+    vector<int> d(n, 1), p(n, -1);
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < i; j++) {
+            if (a[j] < a[i] && d[i] < d[j] + 1) {
+                d[i] = d[j] + 1;
+                p[i] = j;
+            }
+        }
+    }
+
+    int ans = d[0], pos = 0;
+    for (int i = 1; i < n; i++) {
+        if (d[i] > ans) {
+            ans = d[i];
+            pos = i;
+        }
+    }
+
+    vector<int> subseq;
+    while (pos != -1) {
+        subseq.push_back(a[pos]);
+        pos = p[pos];
+    }
+    reverse(subseq.begin(), subseq.end());
+    return subseq;
+}
+```
+
+### $O(n \log n)$ solution
+
+Maintain a different DP array $d[l]$ = the smallest tail element of any increasing subsequence of length $l$. This array is always strictly increasing, so for each $a[i]$ you binary-search for the first $d[l] \geq a[i]$ and update $d[l] = a[i]$.
+
+**Key insight:** $d$ is always sorted, so `upper_bound` locates the update position in $O(\log n)$.
+
+```cpp
+int lis(vector<int> const& a) {
+    int n = a.size();
+    const int INF = 1e9;
+    vector<int> d(n + 1, INF);
+    d[0] = -INF;
+
+    for (int i = 0; i < n; i++) {
+        int l = upper_bound(d.begin(), d.end(), a[i]) - d.begin();
+        if (d[l - 1] < a[i] && a[i] < d[l])
+            d[l] = a[i];
+    }
+
+    int ans = 0;
+    for (int l = 0; l <= n; l++) {
+        if (d[l] < INF)
+            ans = l;
+    }
+    return ans;
+}
+```
+
+**Complexity:** $O(n \log n)$ time, $O(n)$ space.
+
+**When to use LIS in contests:**
+- Direct LIS queries on arrays of up to $10^5$ elements require the $O(n \log n)$ approach.
+- LIS on a 2D point set (longest chain where both coordinates increase) reduces to 1D LIS after sorting by one coordinate.
+- By Dilworth's theorem, the minimum number of non-increasing subsequences needed to partition the array equals the LIS length.
+
+---
+
+## Broken profile DP (tiling problems)
+
+Broken profile DP tiles an $N \times M$ grid column-by-column using a bitmask to track which cells in the current boundary have already been filled. It is the standard approach for counting the number of ways to tile a grid with dominoes or other small pieces.
+
+**Problem:** Count the number of ways to fill an $N \times M$ grid with $2 \times 1$ dominoes (no cell left empty, no overlap).
+
+**State:** $dp[i][\text{mask}]$ where $i$ is the current row (1-indexed) and `mask` is a bitmask of length $M$. Bit $j$ is `1` if column $j$ in row $i$ is not yet filled (protrudes into the next row), and `0` if it is already filled.
+
+**Transition:** For each row $i$ and each `mask`, recurse over columns $y = 0 \dots M-1$:
+- If bit $y$ of `mask` is set (cell already filled from the previous row), move to column $y+1$ with the same `next_mask`.
+- Otherwise, place a vertical domino (set bit $y$ in `next_mask` and advance one column) or a horizontal domino (leave bit $y$ clear in `next_mask`, also clear bit $y+1$, and advance two columns — only if both column $y$ and $y+1$ are free).
+
+The answer is $dp[N][0]$ (all cells filled, no overflow into a nonexistent row $N+1$).
+
+```cpp expandable
+int n, m;
+vector<vector<long long>> dp;
+
+void calc(int x = 0, int y = 0, int mask = 0, int next_mask = 0)
+{
+    if (x == n)
+        return;
+    if (y >= m)
+        dp[x + 1][next_mask] += dp[x][mask];
+    else
+    {
+        int my_mask = 1 << y;
+        if (mask & my_mask)
+            calc(x, y + 1, mask, next_mask);
+        else
+        {
+            calc(x, y + 1, mask, next_mask | my_mask);
+            if (y + 1 < m && !(mask & my_mask) && !(mask & (my_mask << 1)))
+                calc(x, y + 2, mask, next_mask);
+        }
+    }
+}
+
+int main()
+{
+    cin >> n >> m;
+
+    dp.resize(n + 1, vector<long long>(1 << m));
+    dp[0][0] = 1;
+    for (int x = 0; x < n; ++x)
+        for (int mask = 0; mask < (1 << m); ++mask)
+            calc(x, 0, mask, 0);
+
+    cout << dp[n][0];
+}
+```
+
+**Complexity:** $O(N \cdot 2^M \cdot M)$ time, $O(N \cdot 2^M)$ space. Practical only when $M \leq 20$ or so; in most contest problems $M \leq 12$.
+
+**When to use in contests:**
+- Grid tiling with $2 \times 1$, $1 \times 2$, L-shaped, or other small pieces.
+- Counting perfect matchings on grid graphs.
+- The small dimension of the grid (usually $M$) must fit in the bitmask.
+
+---
+
+## Finding the largest zero submatrix
+
+Given an $N \times M$ binary matrix, find the area of the largest all-zero rectangular submatrix.
+
+**Key idea:** For each cell $(i, j)$, let $d[j]$ be the index of the nearest row above row $i$ that contains a `1` in column $j$ (or $-1$ if none). Then for a fixed bottom row $i$, the problem reduces to finding, for each column $j$, the widest range $[k_1+1, k_2-1]$ such that all columns in that range have $d[\cdot] \leq d[j]$. The height of the rectangle rooted at $(i,j)$ is $i - d[j]$.
+
+The left boundary $k_1$ and right boundary $k_2$ for each $j$ are computed in $O(m)$ per row using a monotone stack — the same technique used in the "largest rectangle in a histogram" problem.
+
+**Complexity:** $O(nm)$ time, $O(m)$ auxiliary space.
+
+```cpp expandable
+int zero_matrix(vector<vector<int>> a) {
+    int n = a.size();
+    int m = a[0].size();
+
+    int ans = 0;
+    vector<int> d(m, -1), d1(m), d2(m);
+    stack<int> st;
+    for (int i = 0; i < n; ++i) {
+        for (int j = 0; j < m; ++j) {
+            if (a[i][j] == 1)
+                d[j] = i;
+        }
+
+        for (int j = 0; j < m; ++j) {
+            while (!st.empty() && d[st.top()] <= d[j])
+                st.pop();
+            d1[j] = st.empty() ? -1 : st.top();
+            st.push(j);
+        }
+        while (!st.empty())
+            st.pop();
+
+        for (int j = m - 1; j >= 0; --j) {
+            while (!st.empty() && d[st.top()] <= d[j])
+                st.pop();
+            d2[j] = st.empty() ? m : st.top();
+            st.push(j);
+        }
+        while (!st.empty())
+            st.pop();
+
+        for (int j = 0; j < m; ++j)
+            ans = max(ans, (i - d[j]) * (d2[j] - d1[j] - 1));
+    }
+    return ans;
+}
+```
+
+**When to use in contests:**
+- Any "largest rectangle of zeros/ones" query on a 2D binary matrix.
+- The same stack sweep works for "largest rectangle in a histogram" as a subroutine when the matrix has a single row.

@@ -1,97 +1,73 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "CP-Algorithms"
+description: "A comprehensive reference of algorithms and data structures for competitive programming. Browse 100+ articles covering graph theory, strings, algebra, geometry, dynamic programming, and more."
 ---
 
-## Setting up
+CP-Algorithms is a free, open-source reference for competitive programmers. Each article covers the theory behind an algorithm, proves its correctness, analyzes its time and space complexity, and provides a working C++ implementation you can use directly in contests.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Algebra & Number Theory" icon="calculator" href="/algebra/fundamentals">
+    Binary exponentiation, GCD, modular arithmetic, FFT, and prime number algorithms
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Graph Algorithms" icon="diagram-project" href="/graph/traversal">
+    BFS, DFS, shortest paths, spanning trees, flows, and advanced graph decompositions
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Data Structures" icon="database" href="/data-structures/overview">
+    Segment trees, Fenwick trees, DSU, treaps, and sparse tables
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="String Processing" icon="font" href="/string/fundamentals">
+    KMP, Z-function, suffix arrays, suffix automata, and Aho-Corasick
   </Card>
-</Columns>
+  <Card title="Dynamic Programming" icon="arrows-split-up-and-left" href="/dynamic-programming/introduction">
+    DP foundations, knapsack, LIS, divide-and-conquer DP, and Knuth's optimization
+  </Card>
+  <Card title="Geometry" icon="shapes" href="/geometry/elementary">
+    Convex hull, polygon area, point-in-polygon, Delaunay triangulation, and sweep-line algorithms
+  </Card>
+</CardGroup>
 
-## Create beautiful pages
+## Browse by topic
 
-Everything you need to create world-class documentation.
+<CardGroup cols={3}>
+  <Card title="Combinatorics" icon="infinity" href="/combinatorics/fundamentals">
+    Binomial coefficients, inclusion-exclusion, Burnside's lemma
+  </Card>
+  <Card title="Linear Algebra" icon="border-all" href="/linear-algebra/matrices">
+    Gaussian elimination, matrix rank, determinants
+  </Card>
+  <Card title="Numerical Methods" icon="wave-sine" href="/num-methods/search-integration">
+    Binary search, ternary search, Newton's method, Simpson's integration
+  </Card>
+  <Card title="Combinatorial Game Theory" icon="chess" href="/miscellaneous/sequences-game-theory">
+    Sprague-Grundy theorem, Nim, games on graphs
+  </Card>
+  <Card title="How to Contribute" icon="code-pull-request" href="/contributing">
+    Add articles, fix errors, or sponsor bounties
+  </Card>
+  <Card title="About CP-Algorithms" icon="circle-info" href="/introduction">
+    Project history, license, and how the site works
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## What you'll find here
 
-## Need inspiration?
+Each article follows a consistent structure:
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Steps>
+  <Step title="Problem statement">
+    A clear description of what the algorithm solves, including constraints and edge cases.
+  </Step>
+  <Step title="Algorithm explanation">
+    Step-by-step derivation with mathematical proofs and complexity analysis.
+  </Step>
+  <Step title="C++ implementation">
+    A clean, contest-ready C++ implementation extracted directly from the source.
+  </Step>
+  <Step title="Practice problems">
+    Curated problems from Codeforces, SPOJ, and other judges to test your understanding.
+  </Step>
+</Steps>
+
+<Note>
+  CP-Algorithms is volunteer-run and free for everyone. If you find it useful, consider [sponsoring the project](https://github.com/sponsors/cp-algorithms) or contributing an article.
+</Note>

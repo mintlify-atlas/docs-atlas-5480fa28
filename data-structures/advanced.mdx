@@ -1,0 +1,219 @@
+---
+title: "Advanced Data Structure Techniques"
+description: "Offline deletion from data structures in O(T(n) log n) using a segment tree over time and DSU with rollback — a powerful technique for dynamic connectivity and similar problems."
+keywords: ["deleting from data structure", "offline technique", "DSU rollback", "dynamic connectivity", "segment tree over time", "competitive programming"]
+---
+
+This page covers an advanced offline technique that adds **deletion** support to data structures that natively support only insertions. The approach costs one extra logarithmic factor over the insertion time, making it practical for a wide class of problems.
+
+---
+
+## Deleting from a data structure in O(T(n) log n)
+
+### The problem
+
+Suppose you have a data structure that supports **additions** in O(T(n)) time but has no efficient deletion operation. You are given a sequence of Q operations: some add elements, some remove elements, and some query the structure. The task is to answer all queries offline.
+
+A canonical example is **dynamic graph connectivity**: edges are added and removed over time, and at each time step you need to know the number of connected components.
+
+### Key insight: a segment tree over time
+
+Each element (or edge) is alive during a contiguous interval of operation indices `[add_time, remove_time - 1]`. Any such interval decomposes into **O(log Q)** nodes of a segment tree built over `[0, Q-1]`. Place the element at each of those nodes.
+
+To answer all queries, run a DFS on the segment tree:
+
+- **Entering a node:** apply all elements stored at this node to the data structure.
+- **At a leaf:** record the answer for the corresponding query.
+- **Leaving a node:** roll back all the additions made when entering.
+
+Rolling back is feasible because union by rank (without path compression) is reversible in O(1) per operation using a saved-state stack. The total cost is O(Q · T(n) · log Q).
+
+<Note>
+  Path compression cannot be used with rollback DSU. Union by rank alone gives O(log n) per operation rather than O(α(n)), but the overall algorithm remains efficient.
+</Note>
+
+### Time complexity
+
+| Phase                    | Cost                  |
+|--------------------------|-----------------------|
+| Build segment tree       | O(Q log Q)            |
+| Place each element       | O(log Q) nodes        |
+| DFS with rollback        | O(Q · T(n) · log Q)  |
+
+For DSU, T(n) = O(log n), so each query costs O(log² n) amortized.
+
+---
+
+## Implementation: dynamic graph connectivity
+
+The following implementation solves the dynamic connectivity problem: add/remove edges between nodes, answer "how many connected components?" at each query step.
+
+<AccordionGroup>
+<Accordion title="DSU with rollback">
+    Union by rank without path compression, with a stack of saved states to undo any union.
+
+    ```cpp
+    struct dsu_save {
+        int v, rnkv, u, rnku;
+        dsu_save() {}
+        dsu_save(int _v, int _rnkv, int _u, int _rnku)
+            : v(_v), rnkv(_rnkv), u(_u), rnku(_rnku) {}
+    };
+
+    struct dsu_with_rollbacks {
+        vector<int> p, rnk;
+        int comps;
+        stack<dsu_save> op;
+
+        dsu_with_rollbacks() {}
+
+        dsu_with_rollbacks(int n) {
+            p.resize(n);
+            rnk.resize(n);
+            for (int i = 0; i < n; i++) {
+                p[i] = i;
+                rnk[i] = 0;
+            }
+            comps = n;
+        }
+
+        int find_set(int v) {
+            return (v == p[v]) ? v : find_set(p[v]);
+        }
+
+        bool unite(int v, int u) {
+            v = find_set(v);
+            u = find_set(u);
+            if (v == u)
+                return false;
+            comps--;
+            if (rnk[v] > rnk[u])
+                swap(v, u);
+            op.push(dsu_save(v, rnk[v], u, rnk[u]));
+            p[v] = u;
+            if (rnk[u] == rnk[v])
+                rnk[u]++;
+            return true;
+        }
+
+        void rollback() {
+            if (op.empty()) return;
+            dsu_save x = op.top();
+            op.pop();
+            comps++;
+            p[x.v] = x.v;
+            rnk[x.v] = x.rnkv;
+            p[x.u] = x.u;
+            rnk[x.u] = x.rnku;
+        }
+    };
+    ```
+</Accordion>
+
+<Accordion title="Segment tree over time (QueryTree)">
+    Builds a segment tree over query indices. Each edge is added to O(log T) tree nodes covering its alive interval. The DFS applies edges on entry and rolls them back on exit.
+
+    ```cpp expandable
+    struct query {
+        int v, u;
+        bool united;
+        query(int _v, int _u) : v(_v), u(_u) {}
+    };
+
+    struct QueryTree {
+        vector<vector<query>> t;
+        dsu_with_rollbacks dsu;
+        int T;
+
+        QueryTree() {}
+
+        QueryTree(int _T, int n) : T(_T) {
+            dsu = dsu_with_rollbacks(n);
+            t.resize(4 * T + 4);
+        }
+
+        void add_to_tree(int v, int l, int r, int ul, int ur, query &q) {
+            if (ul > ur)
+                return;
+            if (l == ul && r == ur) {
+                t[v].push_back(q);
+                return;
+            }
+            int mid = (l + r) / 2;
+            add_to_tree(2 * v, l, mid, ul, min(ur, mid), q);
+            add_to_tree(2 * v + 1, mid + 1, r, max(ul, mid + 1), ur, q);
+        }
+
+        // Register edge (v,u) as alive during [l, r]
+        void add_query(query q, int l, int r) {
+            add_to_tree(1, 0, T - 1, l, r, q);
+        }
+
+        void dfs(int v, int l, int r, vector<int> &ans) {
+            // Apply all edges stored at this node
+            for (query &q : t[v])
+                q.united = dsu.unite(q.v, q.u);
+
+            if (l == r)
+                ans[l] = dsu.comps;  // record answer at this leaf
+            else {
+                int mid = (l + r) / 2;
+                dfs(2 * v, l, mid, ans);
+                dfs(2 * v + 1, mid + 1, r, ans);
+            }
+
+            // Roll back all edges applied at this node
+            for (query q : t[v])
+                if (q.united)
+                    dsu.rollback();
+        }
+
+        vector<int> solve() {
+            vector<int> ans(T);
+            dfs(1, 0, T - 1, ans);
+            return ans;
+        }
+    };
+    ```
+</Accordion>
+
+<Accordion title="Usage pattern">
+    To use the QueryTree for dynamic connectivity:
+
+    1. Read all Q operations offline.
+    2. For each edge, determine the time interval `[add_time, remove_time - 1]` during which it is alive.
+    3. Register the edge with `add_query`.
+    4. Call `solve()` to obtain the number of connected components at each time step.
+
+    ```cpp
+    // Example: n nodes, T time steps
+    QueryTree qt(T, n);
+
+    // edge (u,v) alive from time step l to r (inclusive)
+    qt.add_query(query(u, v), l, r);
+
+    vector<int> answers = qt.solve();
+    // answers[i] = number of connected components after step i
+    ```
+
+    **Contest use cases:**
+    - Dynamic graph connectivity (add/remove edges, count components)
+    - Addition on segments with rollback
+    - Offline problems where elements have lifetimes — any problem phrased as "at each point in time, what is the state of the structure?"
+</Accordion>
+</AccordionGroup>
+
+---
+
+## Generalisation
+
+The technique is not limited to DSU. Any data structure where:
+
+1. Additions take O(T(n)) time, and
+2. Additions can be undone in O(T(n)) by replaying a saved-state stack
+
+can be made to support offline deletions with this approach at a cost of O(T(n) log Q) per query.
+
+<Tip>
+  Common structures where this applies include DSU (union by rank, no path compression), segment trees with reversible lazy operations, and augmented balanced BSTs with explicit undo stacks.
+</Tip>
